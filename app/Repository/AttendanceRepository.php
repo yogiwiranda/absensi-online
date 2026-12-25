@@ -1,0 +1,148 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Programmerkeren\AbsensiOnline\Repository;
+
+use PDO;
+use Programmerkeren\AbsensiOnline\Domain\Attendance;
+
+class AttendanceRepository
+{
+    private const SELECT = "SELECT a.*, e.name AS employee_name, e.nip AS employee_nip, e.category AS employee_category
+        FROM attendances a JOIN employees e ON e.id = a.employee_id";
+
+    public function __construct(private readonly PDO $pdo)
+    {
+    }
+
+    public function findById(int $id): ?Attendance
+    {
+        $stmt = $this->pdo->prepare(self::SELECT . " WHERE a.id = ?");
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+
+        return $row === false ? null : Attendance::fromRow($row);
+    }
+
+    public function findByEmployeeDate(int $employeeId, string $date): ?Attendance
+    {
+        $stmt = $this->pdo->prepare(self::SELECT . " WHERE a.employee_id = ? AND a.attendance_date = ?");
+        $stmt->execute([$employeeId, $date]);
+        $row = $stmt->fetch();
+
+        return $row === false ? null : Attendance::fromRow($row);
+    }
+
+    /** @return Attendance[] */
+    public function findByEmployeeRange(int $employeeId, string $from, string $to): array
+    {
+        $stmt = $this->pdo->prepare(
+            self::SELECT . " WHERE a.employee_id = ? AND a.attendance_date BETWEEN ? AND ? ORDER BY a.attendance_date DESC"
+        );
+        $stmt->execute([$employeeId, $from, $to]);
+
+        return array_map(static fn (array $row) => Attendance::fromRow($row), $stmt->fetchAll());
+    }
+
+    /** @return Attendance[] */
+    public function findByPeriod(int $employeeId, string $from, string $to): array
+    {
+        $stmt = $this->pdo->prepare(
+            self::SELECT . " WHERE a.employee_id = ? AND a.attendance_date BETWEEN ? AND ? ORDER BY a.attendance_date ASC"
+        );
+        $stmt->execute([$employeeId, $from, $to]);
+
+        return array_map(static fn (array $row) => Attendance::fromRow($row), $stmt->fetchAll());
+    }
+
+    /** @return Attendance[] */
+    public function findAll(?int $employeeId = null, ?string $from = null, ?string $to = null, ?string $status = null, ?int $limit = null): array
+    {
+        $sql = self::SELECT . " WHERE 1=1";
+        $params = [];
+
+        if ($employeeId !== null) {
+            $sql .= " AND a.employee_id = ?";
+            $params[] = $employeeId;
+        }
+        if ($from !== null && $from !== "") {
+            $sql .= " AND a.attendance_date >= ?";
+            $params[] = $from;
+        }
+        if ($to !== null && $to !== "") {
+            $sql .= " AND a.attendance_date <= ?";
+            $params[] = $to;
+        }
+        if ($status !== null && $status !== "") {
+            $sql .= " AND a.status = ?";
+            $params[] = $status;
+        }
+        $sql .= " ORDER BY a.attendance_date DESC, a.clock_in_at DESC, a.id DESC";
+        if ($limit !== null) {
+            $sql .= " LIMIT " . (int) $limit;
+        }
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+
+        return array_map(static fn (array $row) => Attendance::fromRow($row), $stmt->fetchAll());
+    }
+
+    /** @param array<string,mixed> $data */
+    public function create(array $data): Attendance
+    {
+        $stmt = $this->pdo->prepare(
+            "INSERT INTO attendances (employee_id, attendance_date, clock_in_at, clock_in_lat, clock_in_lng,
+                clock_in_distance_m, clock_in_photo, clock_in_face_score, status, notes)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        );
+        $stmt->execute([
+            $data["employee_id"],
+            $data["attendance_date"],
+            $data["clock_in_at"] ?? null,
+            $data["clock_in_lat"] ?? null,
+            $data["clock_in_lng"] ?? null,
+            $data["clock_in_distance_m"] ?? null,
+            $data["clock_in_photo"] ?? null,
+            $data["clock_in_face_score"] ?? null,
+            $data["status"] ?? "hadir",
+            $data["notes"] ?? null,
+        ]);
+
+        return $this->findById((int) $this->pdo->lastInsertId());
+    }
+
+    /** @param array<string,mixed> $data */
+    public function updateClockOut(int $id, array $data): void
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE attendances SET clock_out_at = ?, clock_out_lat = ?, clock_out_lng = ?,
+                clock_out_distance_m = ?, clock_out_photo = ?, clock_out_face_score = ?
+             WHERE id = ?"
+        );
+        $stmt->execute([
+            $data["clock_out_at"],
+            $data["clock_out_lat"] ?? null,
+            $data["clock_out_lng"] ?? null,
+            $data["clock_out_distance_m"] ?? null,
+            $data["clock_out_photo"] ?? null,
+            $data["clock_out_face_score"] ?? null,
+            $id,
+        ]);
+    }
+
+    public function markLeave(int $employeeId, string $date, string $status, string $note): void
+    {
+        $stmt = $this->pdo->prepare(
+            "INSERT INTO attendances (employee_id, attendance_date, status, notes) VALUES (?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE status = VALUES(status), notes = VALUES(notes)"
+        );
+        $stmt->execute([$employeeId, $date, $status, $note]);
+    }
+
+    public function deleteAll(): void
+    {
+        $this->pdo->exec("DELETE FROM attendances");
+    }
+}

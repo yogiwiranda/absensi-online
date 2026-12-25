@@ -1,0 +1,45 @@
+{
+    "name": "programmerkeren/absensi-online",
+    "description": "Aplikasi absensi online karyawan berbasis mobile view - clock in/out verifikasi wajah & GPS, upah dan slip gaji harian",
+    "type": "project",
+    "license": "proprietary",
+    "keywords": ["absensi", "attendance", "payroll", "face-verification", "gps", "php", "mvc", "mobile"],
+    "require": {
+        "php": ">=8.3",
+        "ext-pdo": "*",
+        "ext-gd": "*",
+        "ext-mbstring": "*",
+        "ext-zip": "*",
+        "monolog/monolog": "^3.0",
+        "vlucas/phpdotenv": "^5.6",
+        "dompdf/dompdf": "^3.0",
+        "phpoffice/phpspreadsheet": "^3.0"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Programmerkeren\\AbsensiOnline\\": "app/"
+        },
+        "files": [
+            "config/app.php",
+            "config/database.php"
+        ]
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Programmerkeren\\AbsensiOnline\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": [
+            "@php scripts/seed.php test",
+            "phpunit"
+        ]
+    },
+    "config": {
+        "sort-packages": true,
+        "optimize-autoloader": true
+    }
+}

@@ -1,0 +1,386 @@
+' =====================================================================
+' Absensi Online — Diagram Logika Bisnis (PlantUML)
+' Berisi: alur login/RBAC, absensi (wajah + GPS), kalkulasi gaji &
+' slip gaji harian, alur pengajuan cuti/izin/sakit & lembur, ER DB.
+' =====================================================================
+
+@startuml Alur Login dan RBAC
+title Alur Login & RBAC (superadmin / admin / user)
+
+start
+:Buka aplikasi;
+if (Punya sesi valid?) then (ya)
+  :Lanjut ke halaman yang diminta;
+else (tidak)
+  :Tampilkan form login;
+  :Input email & password;
+  if (Rate limit terlampaui?) then (ya)
+    :Tolak: "Terlalu banyak percobaan";
+    stop
+  else (tidak)
+    :Verifikasi kredensial;
+    if (Kredensial cocok & akun aktif?) then (ya)
+      :Buat sesi (cookie ABS-SESSION) + CSRF token;
+      :Reset percobaan gagal;
+      :Lanjut ke dashboard;
+    else (tidak)
+      :Catat percobaan gagal (scope email & IP);
+      :Tampilkan error login;
+      stop
+    endif
+  endif
+endif
+:Cek permission route berdasarkan role (superadmin / admin / user);
+if (Permission dimiliki?) then (ya)
+  :Jalankan halaman / aksi;
+else (tidak)
+  :Tampilkan 403 Forbidden;
+  stop
+endif
+if (Role user mengakses data milik karyawan lain?) then (ya)
+  :Filter data hanya milik sendiri (employees.user_id);
+else (tidak)
+endif
+:Render tampilan mobile;
+stop
+
+@enduml
+
+@startuml Alur Absensi Clock In dan Clock Out
+title Alur Absensi — Clock In / Clock Out (Verifikasi Wajah + GPS)
+
+start
+:Karyawan buka halaman Absensi;
+:Kamera getUserMedia ambil wajah -> descriptor 128-d;
+:Lokasi navigator.geolocation -> lat/lng;
+if (Aksi?) then (Clock In)
+  if (Sudah ada absensi hari ini?) then (ya)
+    :Tolak: sudah clock in;
+    stop
+  else (tidak)
+    :Kirim descriptor, foto, lat/lng ke server;
+  endif
+else (Clock Out)
+  if (Sudah clock in hari ini?) then (tidak)
+    :Tolak: belum clock in;
+    stop
+  else (ya)
+    if (Sudah clock out?) then (ya)
+      :Tolak: sudah clock out;
+      stop
+    else (tidak)
+      :Kirim descriptor, foto, lat/lng ke server;
+    endif
+  endif
+endif
+
+note right: Semua validasi diulang di server —\njangan percaya klaim klien.
+
+:Server: cek enrollment wajah karyawan;
+if (employees.face_descriptor tersedia?) then (tidak)
+  :Tolak: arahkan admin untuk enrollment wajah;
+  stop
+else (ya)
+endif
+:Server: hitung jarak Euclidean descriptor vs face_descriptor;
+if (distance <= face_match_threshold?) then (tidak)
+  :Tolak: verifikasi wajah gagal;
+  stop
+else (ya)
+endif
+:Server: hitung haversine lat/lng vs office_latitude/longitude;
+if (distance <= attendance_radius_m?) then (tidak)
+  :Tolak: di luar radius kantor;
+  stop
+else (ya)
+endif
+
+if (Clock In?) then (ya)
+  if (waktu > work_start_time + late_tolerance_min?) then (ya)
+    :status = terlambat;
+  else (tidak)
+    :status = hadir;
+  endif
+  :Simpan attendances: clock_in_at, koordinat, jarak, skor wajah, foto;
+else (Clock Out)
+  :Update attendances: clock_out_at, koordinat, jarak, skor wajah, foto;
+endif
+:Tampilkan konfirmasi sukses;
+stop
+
+@enduml
+
+@startuml Alur Kalkulasi Gaji Harian dan Slip Gaji
+title Alur Kalkulasi Gaji Harian & Slip Gaji per Periode
+
+start
+:Admin pilih periode (start_date s.d. end_date);
+:PayrollService::generate();
+
+while (Ada karyawan kategori harian yang aktif?) is (ya)
+  :Ambil data attendances dalam periode;
+  :days_present = jumlah status hadir + terlambat;
+  :Untuk tiap tanggal berbayar, tentukan upah efektif;
+  if (Ada daily_wages perorangan aktif pada tanggal?) then (ya)
+    :Pakai upah perorangan;
+  else (tidak)
+    :Pakai upah global (employee_id = NULL);
+  endif
+  :base_total = jumlah (upah efektif tanggal x hari hadir);
+  :overtime_total = jumlah menit overtime_requests approved x (overtime_rate_per_hour / 60);
+  :take_home_pay = base_total + overtime_total - deduction;
+  :Simpan snapshot daily_payslips (nama, kode, kategori, nominal, detail JSON);
+endwhile (selesai)
+
+:Periode payroll tersimpan (draft / final);
+:Admin / karyawan buka daftar slip;
+
+if (Role user dan tertaut ke employees.user_id?) then (ya)
+  :Filter HANYA slip milik sendiri;
+else (tidak)
+  :Tampilkan semua slip periode (permission payroll.view);
+endif
+
+if (Minta slip milik karyawan lain?) then (ya)
+  :403 Forbidden;
+  stop
+else (tidak)
+  :Tampilkan slip (mobile view);
+  :Cetak PDF slip via Dompdf (View/Payroll/payslip_pdf.php);
+endif
+stop
+
+@enduml
+
+@startuml Alur Pengajuan Cuti Izin Sakit dan Lembur
+title Alur Pengajuan Cuti/Izin/Sakit & Lembur
+
+start
+:Karyawan buka menu Pengajuan;
+if (Jenis pengajuan?) then (Cuti / Izin / Sakit)
+  :Isi type (cuti/izin/sakit), start_date, end_date, alasan, lampiran opsional;
+  if (Validasi tanggal & overlap?) then (gagal)
+    :Tampilkan error validasi;
+    stop
+  else (valid)
+    :Simpan leave_requests status = pending;
+  endif
+else (Lembur)
+  :Isi overtime_date, start_time, end_time, description;
+  if (end_time > start_time & tidak overlap?) then (gagal)
+    :Tampilkan error validasi;
+    stop
+  else (valid)
+    :Hitung duration_minutes di server;
+    :Simpan overtime_requests status = pending;
+  endif
+endif
+
+:Admin / superadmin buka daftar pengajuan (permission approve);
+if (Pengajuan milik sendiri?) then (ya)
+  :Tolak: tidak boleh approve pengajuan sendiri;
+  stop
+else (tidak)
+endif
+
+if (Keputusan admin?) then (Reject)
+  :status = rejected + reviewed_by + reviewed_at + review_note;
+  :Tidak mengubah absensi maupun payroll;
+else (Approve)
+  :status = approved + reviewed_by + reviewed_at;
+  if (Pengajuan cuti/izin/sakit?) then (ya)
+    :Tandai attendances tanggal dalam rentang dengan status cuti/izin/sakit;
+    :Lewati tanggal yang sudah ada clock in (catat di review_note);
+  else (lembur)
+    :Lembur approved masuk kalkulasi payroll (overtime_total);
+  endif
+endif
+stop
+
+@enduml
+
+@startuml ER Absensi Online
+title ER Diagram — Absensi Online
+
+hide circle
+skinparam linetype ortho
+
+entity "users" as users {
+  * id : INT <<PK>>
+  --
+  name : VARCHAR(120)
+  email : VARCHAR(254) <<UNIQUE>>
+  password : VARCHAR(255)
+  role : ENUM(superadmin, admin, user)
+  is_active : TINYINT(1)
+}
+
+entity "sessions" as sessions {
+  * id : VARCHAR(64) <<PK>>
+  --
+  user_id : INT <<FK>>
+  expires_at : BIGINT
+  csrf_token : VARCHAR(64)
+}
+
+entity "api_clients" as api_clients {
+  * id : INT <<PK>>
+  --
+  name : VARCHAR(120)
+  description : VARCHAR(255)
+  token_hash : CHAR(64) <<UNIQUE>>
+  scopes : VARCHAR(500)
+  expires_at : BIGINT NULL
+  is_active : TINYINT(1)
+  user_id : INT <<FK>>
+}
+
+entity "permissions" as permissions {
+  * permission_key : VARCHAR(64) <<PK>>
+  --
+  module : VARCHAR(64)
+  name : VARCHAR(120)
+}
+
+entity "role_permissions" as role_permissions {
+  * role : VARCHAR(20) <<PK>>
+  * permission_key : VARCHAR(64) <<PK, FK>>
+}
+
+entity "app_settings" as app_settings {
+  * setting_key : VARCHAR(64) <<PK>>
+  --
+  setting_value : VARCHAR(255)
+}
+
+entity "login_attempts" as login_attempts {
+  * id : INT <<PK>>
+  --
+  scope : ENUM(username, ip)
+  attempt_key : VARCHAR(64)
+  attempts : INT
+  locked_until : DATETIME NULL
+}
+
+entity "employees" as employees {
+  * id : INT <<PK>>
+  --
+  user_id : INT <<FK>>
+  nip : VARCHAR(50) <<UNIQUE>>
+  name : VARCHAR(120)
+  category : ENUM(tetap, kontrak, harian)
+  position : VARCHAR(120)
+  phone : VARCHAR(30)
+  join_date : DATE
+  is_active : TINYINT(1)
+  face_descriptor : JSON/TEXT NULL
+  face_photo : VARCHAR(255) NULL
+  is_dummy : TINYINT(1)
+}
+
+entity "daily_wages" as daily_wages {
+  * id : INT <<PK>>
+  --
+  employee_id : INT <<FK>>
+  amount : DECIMAL(14,2)
+  effective_from : DATE
+  effective_to : DATE NULL
+  is_active : TINYINT(1)
+  created_by : INT <<FK, NULL>>
+}
+
+entity "attendances" as attendances {
+  * id : INT <<PK>>
+  --
+  employee_id : INT <<FK>>
+  attendance_date : DATE
+  clock_in_at : DATETIME NULL
+  clock_out_at : DATETIME NULL
+  clock_in_lat : DECIMAL(10,7)
+  clock_in_lng : DECIMAL(10,7)
+  clock_out_lat : DECIMAL(10,7)
+  clock_out_lng : DECIMAL(10,7)
+  clock_in_distance_m : INT
+  clock_out_distance_m : INT
+  clock_in_photo : VARCHAR(255) NULL
+  clock_out_photo : VARCHAR(255) NULL
+  clock_in_face_score : DECIMAL(5,4)
+  clock_out_face_score : DECIMAL(5,4)
+  status : ENUM(hadir, terlambat, cuti, izin, sakit, alpha)
+  notes : TEXT NULL
+}
+
+entity "leave_requests" as leave_requests {
+  * id : INT <<PK>>
+  --
+  employee_id : INT <<FK>>
+  type : ENUM(cuti, izin, sakit)
+  start_date : DATE
+  end_date : DATE
+  reason : TEXT
+  attachment : VARCHAR(255) NULL
+  status : ENUM(pending, approved, rejected)
+  reviewed_by : INT <<FK, NULL>>
+  reviewed_at : DATETIME NULL
+  review_note : VARCHAR(255) NULL
+}
+
+entity "overtime_requests" as overtime_requests {
+  * id : INT <<PK>>
+  --
+  employee_id : INT <<FK>>
+  overtime_date : DATE
+  start_time : TIME
+  end_time : TIME
+  duration_minutes : INT
+  description : TEXT
+  status : ENUM(pending, approved, rejected)
+  reviewed_by : INT <<FK, NULL>>
+  reviewed_at : DATETIME NULL
+  review_note : VARCHAR(255) NULL
+}
+
+entity "payroll_periods" as payroll_periods {
+  * id : INT <<PK>>
+  --
+  start_date : DATE
+  end_date : DATE
+  status : ENUM(draft, final)
+  generated_at : DATETIME
+  generated_by : INT <<FK, NULL>>
+}
+
+entity "daily_payslips" as daily_payslips {
+  * id : INT <<PK>>
+  --
+  period_id : INT <<FK>>
+  employee_id : INT <<FK>>
+  employee_name : VARCHAR(120)
+  employee_code : VARCHAR(50)
+  category : ENUM(tetap, kontrak, harian)
+  daily_wage : DECIMAL(14,2)
+  days_present : INT
+  base_total : DECIMAL(14,2)
+  overtime_minutes : INT
+  overtime_total : DECIMAL(14,2)
+  deduction : DECIMAL(14,2)
+  take_home_pay : DECIMAL(14,2)
+  details : JSON/TEXT
+}
+
+users ||--o{ sessions : "memiliki"
+users ||--o{ api_clients : "pemilik"
+users ||--o| employees : "akun login (user_id)"
+permissions ||--o{ role_permissions : "dipakai"
+users ||--o{ daily_wages : "membuat (created_by)"
+employees ||--o{ daily_wages : "upah perorangan / global"
+employees ||--o{ attendances : "absen"
+employees ||--o{ leave_requests : "mengajukan"
+employees ||--o{ overtime_requests : "mengajukan"
+users ||--o{ leave_requests : "review (reviewed_by)"
+users ||--o{ overtime_requests : "review (reviewed_by)"
+users ||--o{ payroll_periods : "generate (generated_by)"
+payroll_periods ||--o{ daily_payslips : "berisi"
+employees ||--o{ daily_payslips : "menerima slip"
+
+@enduml

@@ -1,0 +1,182 @@
+# Absensi Online
+
+Aplikasi absensi karyawan berbasis web dengan **UI mobile view** untuk clock in / clock out yang terverifikasi **wajah** dan **GPS**, lengkap dengan pengelolaan data karyawan, upah harian, kalkulasi & slip gaji harian, serta pengajuan cuti/izin/sakit dan lembur.
+
+> Namespace PHP: `Programmerkeren\AbsensiOnline\` · PHP 8.3+ · DIY MVC (tanpa framework) · Tailwind CSS + vanilla JS
+
+## Daftar Isi
+
+- [Gambaran Umum](#gambaran-umum)
+- [Fitur](#fitur)
+- [Peran Pengguna (RBAC)](#peran-pengguna-rbac)
+- [Teknologi](#teknologi)
+- [Struktur Proyek](#struktur-proyek)
+- [Instalasi & Menjalankan](#instalasi--menjalankan)
+- [Konfigurasi](#konfigurasi)
+- [Aturan Bisnis Ringkas](#aturan-bisnis-ringkas)
+- [Dokumentasi Terkait](#dokumentasi-terkait)
+- [Status Pengembangan](#status-pengembangan)
+
+## Gambaran Umum
+
+Absensi Online dirancang untuk karyawan yang bekerja di lapangan maupun kantor. Antarmuka **difokuskan untuk layar ponsel** (mobile-first) sehingga karyawan dapat melakukan absensi langsung dari browser ponsel: kamera untuk verifikasi wajah, GPS untuk memastikan lokasi, dan tombol sentuh yang nyaman.
+
+- **Backend**: PHP 8.3+ dengan arsitektur MVC buatan sendiri (Router, Controller, Service, Repository, Domain, View) — tanpa Laravel/Symfony.
+- **Frontend**: Tailwind CSS + JavaScript vanilla (tanpa jQuery/DataTables), aset lokal agar aplikasi dapat berjalan offline/ramah hosting.
+- **Fokus utama**: absensi berbasis wajah & lokasi, kalkulasi gaji harian otomatis, slip gaji per periode, dan alur persetujuan pengajuan.
+
+## Fitur
+
+### 1. UI Mobile View
+- Layout mobile-first (viewport ponsel 360–430px, kontainer `max-w-md mx-auto`).
+- Bottom navigation (Beranda, Absensi, Pengajuan, Slip, Profil) + topbar ringkas.
+- Daftar kartu menggantikan tabel; form full-width; tombol sentuh minimal 44px.
+- Badge status konsisten (hadir, terlambat, cuti/izin/sakit, alpha, pending/approved/rejected).
+
+### 2. Absensi Karyawan (Inti)
+- **Clock in** dan **clock out** satu kali per tanggal per karyawan.
+- **Verifikasi wajah**: kamera (`getUserMedia`) mengambil wajah, descriptor dibandingkan dengan template wajah karyawan yang tersimpan; fallback unggah foto (`capture="user"`). Validasi akhir selalu dilakukan di server.
+- **Data lokasi GPS**: koordinat dari `navigator.geolocation`, server menghitung jarak (haversine) ke lokasi kantor dan menolak bila di luar radius.
+- Status otomatis: `hadir` atau `terlambat` berdasarkan jam masuk + toleransi.
+- Riwayat absensi: admin melihat semua, karyawan melihat riwayat sendiri.
+
+### 3. Data Master
+- **Data karyawan**: NIP/kode karyawan, nama, kategori (**Tetap**, **Kontrak**, **Harian**), jabatan, kontak, tanggal masuk, status aktif, enrollment wajah, akun login (opsional, tertaut 1:1).
+- **Setting upah harian**:
+  - Berlaku **untuk semua** karyawan harian (upah global), atau
+  - Berlaku **perorangan** (spesifik satu karyawan), dengan rentang tanggal berlaku (`effective_from`–`effective_to`).
+  - Prioritas: upah perorangan mengalahkan upah global pada tanggal yang berlaku.
+  - Validasi: nominal > 0, rentang tidak overlap untuk karyawan yang sama.
+
+### 4. Penggajian Harian
+- **Auto kalkulasi gaji harian** hanya untuk karyawan berkategori **Harian** (Tetap & Kontrak tidak masuk payroll harian).
+- Perhitungan per periode:
+  - Gaji pokok = jumlah hari hadir/terlambat × upah harian efektif tanggal bersangkutan.
+  - Lembur = menit lembur **approved** × tarif lembur per jam.
+  - Gaji bersih = gaji pokok + lembur − potongan.
+  - Data disimpan sebagai **snapshot** (tidak berubah walau master diubah).
+- **Print slip gaji** per karyawan per periode (PDF via Dompdf), bisa cetak semua atau per karyawan.
+- **Karyawan harian hanya dapat melihat & mencetak slip gajinya sendiri**; akses slip karyawan lain ditolak (403).
+
+### 5. Pengajuan (Fitur Lanjutan)
+- **Cuti / Ijin / Sakit**: pengajuan dengan rentang tanggal, alasan, dan lampiran opsional. Alur `pending → approved/rejected` oleh admin/superadmin. Bila disetujui, tanggal terlibat ditandai pada absensi (hanya tanggal yang belum ada clock in). Pengajuan sendiri tidak dapat disetujui sendiri.
+- **Lembur**: pengajuan tanggal, jam mulai/selesai, durasi dihitung server, uraian pekerjaan. Alur `pending → approved/rejected`. Hanya lembur yang disetujui yang masuk perhitungan gaji.
+
+### 6. RBAC (Role-Based Access Control)
+Tiga peran tersedia: **superadmin**, **admin**, **user**. Hak akses diatur per permission key dan dapat dikelola di halaman Hak Akses (superadmin).
+
+### 7. Pendukung
+- Autentikasi dengan rate limiting percobaan login, CSRF protection, sesi aman.
+- Setting absensi (koordinat kantor, radius, jam masuk, toleransi keterlambatan, threshold wajah, tarif lembur).
+- Backup & restore (dump SQL + uploads), backup otomatis harian dengan retensi.
+- REST API v1 dengan API client key + dokumentasi Swagger UI (OpenAPI 3.1).
+- Pengguna: kelola akun, profil, ganti password.
+
+## Peran Pengguna (RBAC)
+
+| Modul | Permission | superadmin | admin | user |
+|-------|-----------|:---:|:---:|:---:|
+| Dashboard | `dashboard.view` | ✅ | ✅ | ✅ |
+| Absensi | `attendance.view`, `attendance.clock`, `attendance.manage` | ✅ | ✅ | view + clock |
+| Karyawan | `employee.view`, `employee.manage` | ✅ | ✅ | — |
+| Upah | `wage.manage` | ✅ | ✅ | — |
+| Gaji | `payroll.view`, `payroll.generate`, `payroll.print` | ✅ | ✅ | lihat slip sendiri |
+| Pengajuan | `leave.view`, `leave.create`, `leave.approve`, `overtime.view`, `overtime.create`, `overtime.approve` | ✅ | ✅ | view + create |
+| Laporan | `report.view`, `report.export` | ✅ | ✅ | — |
+| Pengaturan | `user.manage`, `permissions.manage`, `api_client.manage`, `backup.manage` | ✅ | semua kecuali `permissions.manage` | — |
+
+- **superadmin**: seluruh hak akses (`*`).
+- **admin**: seluruh hak akses kecuali kelola hak akses (`permissions.manage`).
+- **user**: dashboard, absensi (clock in/out + lihat milik sendiri), pengajuan cuti/lembur (buat + lihat milik sendiri), dan slip gaji milik sendiri.
+
+## Teknologi
+
+| Lapisan | Teknologi |
+|---------|-----------|
+| Bahasa | PHP 8.3+ (`declare(strict_types=1)`, PSR-4) |
+| Arsitektur | DIY MVC tanpa framework |
+| Database | MySQL via PDO |
+| Frontend | Tailwind CSS + vanilla JS (aset lokal) |
+| PDF | Dompdf (slip gaji) |
+| Excel (opsional) | PhpSpreadsheet (export rekap) |
+| Logging | Monolog |
+| Env | vlucas/phpdotenv |
+| Testing | PHPUnit 12 |
+| API | REST API v1 + OpenAPI 3.1 + Swagger UI statis |
+
+## Struktur Proyek
+
+```
+app/
+  App/            Router, View, Csrf, Flasher, Logging, Image
+  Config/         Database (PDO singleton)
+  Controller/     Controller web (+ Api/ untuk REST API)
+  Domain/         Entity/DTO domain
+  Exception/      ValidationException
+  Middleware/     MustLogin, MustNotLogin, MustPermission, ApiAuth
+  Model/          Request DTO
+  Repository/     Akses data per tabel (raw PDO)
+  Service/        Validasi + transaksi + logika bisnis
+  View/           Template mobile (header bottom-nav, footer, modul)
+  routes.php      Definisi seluruh route
+config/           app.php (konstanta), database.php
+public/           Document root: index.php, router.php, css/, js/, uploads/, docs/
+scripts/          seed.php (migrasi + seed), build-deploy.php
+storage/backups/  Hasil backup
+tests/            PHPUnit tests
+docs/             logika-bisnis.puml (diagram logika bisnis)
+```
+
+## Instalasi & Menjalankan
+
+> Status: project masih tahap perencanaan/scaffolding — perintah di bawah mengacu pada struktur yang direncanakan di `AGENTS.md`.
+
+```bash
+# 1. Install dependensi
+composer install
+
+# 2. Salin .env.example ke .env lalu sesuaikan koneksi database
+#    DB_NAME=absensi_online, DB_NAME_TEST=absensi_online_test
+
+# 3. Migrasi + seed data awal (admin, permission, setting)
+php scripts/seed.php
+
+# 4. Jalankan dev server (WAJIB dengan router script)
+php -S 127.0.0.1:8000 -t public public/router.php
+
+# 5. Jalankan test
+composer test
+```
+
+> **Catatan kamera & GPS**: browser hanya mengizinkan `getUserMedia` dan `navigator.geolocation` pada secure context (HTTPS atau `localhost`/`127.0.0.1`). Untuk pengujian di HP fisik gunakan `localhost` atau HTTPS tunnel.
+
+## Konfigurasi
+
+- `config/app.php` — konstanta aplikasi: `APP_NAME`, `APP_SHORT`, `APP_VERSION`, cookie `ABS-SESSION`, `ABS-FLASH`, `ABS-CSRF`, durasi sesi, path upload & backup.
+- `config/database.php` — koneksi PDO dari `$_ENV` (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_NAME_TEST`).
+- Setting runtime di `app_settings` (dikelola superadmin di `/permissions`): koordinat kantor, radius absensi (default 100 m), jam masuk (default 08:00), toleransi keterlambatan (default 15 menit), threshold verifikasi wajah (default 0.6), tarif lembur per jam, izin registrasi publik.
+
+## Aturan Bisnis Ringkas
+
+1. **Absensi per tanggal**: satu baris per karyawan per tanggal; clock out hanya setelah clock in.
+2. **Wajah & GPS wajib lolos di server**: jarak wajah ≤ threshold dan jarak lokasi ≤ radius kantor.
+3. **Keterlambatan**: clock in setelah jam masuk + toleransi → status `terlambat`, selain itu `hadir`.
+4. **Upah efektif**: baris perorangan aktif > baris global aktif pada tanggal tersebut.
+5. **Hanya karyawan Harian** yang dihitung gaji harian dan mendapat slip; karyawan Tetap/Kontrak tetap bisa absensi dan mengajukan cuti/lembur.
+6. **Hari berbayar default**: `hadir` dan `terlambat`. `cuti/izin/sakit` dan `alpha` tidak berbayar (default).
+7. **Lembur**: hanya pengajuan berstatus `approved` yang dihitung.
+8. **Snapshot**: slip gaji menyimpan salinan nama, kode, kategori, dan nominal saat generate sehingga perubahan master tidak mengubah slip lama.
+9. **Persetujuan**: pengajuan cuti/izin/sakit & lembur disetujui admin/superadmin; tidak boleh menyetujui pengajuan sendiri.
+10. **Akses slip**: role `user` yang tertaut ke data karyawan hanya bisa melihat slip miliknya sendiri.
+
+Lihat diagram lengkap di `docs/logika-bisnis.puml`.
+
+## Dokumentasi Terkait
+
+- [`AGENTS.md`](AGENTS.md) — konvensi teknis, arsitektur, skema DB, aturan bisnis, RBAC, workflow pengembangan.
+- [`docs/logika-bisnis.puml`](docs/logika-bisnis.puml) — diagram PlantUML: alur login/RBAC, absensi, kalkulasi gaji & slip, approval pengajuan, dan ER database.
+- `PANDUAN-DEPLOY-HOSTING.md` — panduan deploy ke shared hosting (direcanakan).
+
+## Status Pengembangan
+
+**Tahap perencanaan (belum ada kode aplikasi).** Dokumen perencanaan (`AGENTS.md`, `README.md`, `docs/logika-bisnis.puml`) telah dibuat. Implementasi dimulai dari inisialisasi proyek, skema database, autentikasi & RBAC, data master, absensi, penggajian, pengajuan, hingga API & deploy — lihat bagian *Next Move* di `AGENTS.md`.

@@ -1,0 +1,13 @@
+/vendor/
+/node_modules/
+.env
+*.log
+.idea/
+.phpunit.result.cache
+/public/uploads/*
+!/public/uploads/.gitkeep
+/storage/backups/*
+!/storage/backups/.gitkeep
+/app/Logs/*
+!/app/Logs/.gitkeep
+.github

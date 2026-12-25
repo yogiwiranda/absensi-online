@@ -1,0 +1,29 @@
+; Absensi Online — .htaccess root (deploy shared hosting: InfinityFree / Hostinger).
+; Docroot hosting = folder ini; SEMUA eksekusi kode lewat folder public/.
+; File ini WAJIB tanpa UTF-8 BOM (BOM merusak parsing Apache).
+
+Options -Indexes
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "^(composer\.json|composer\.lock|\.env(\..+)?|\.gitignore|tailwind\.config\.js|PANDUAN-.+\.md|README-.+\.md)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    RewriteRule ^(app|config|docs|scripts|storage|vendor|tests)(/|$) - [F,L]
+
+    RewriteCond %{REQUEST_URI} ^/public/
+    RewriteRule ^ - [L]
+
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+<IfModule !mod_rewrite.c>
+    RedirectMatch 403 ^/(app|config|docs|scripts|storage|vendor|tests)(/|$)
+</IfModule>

@@ -1,0 +1,17 @@
+Options -Indexes
+
+<FilesMatch "\.(sql|log|lock|ini|env|json)$">
+    Require all denied
+</FilesMatch>
+
+<FilesMatch "^(router\.php|index\.php)$">
+    Require all granted
+</FilesMatch>
+
+RewriteEngine On
+
+RewriteCond %{REQUEST_FILENAME} -f [OR]
+RewriteCond %{REQUEST_FILENAME} -d
+RewriteRule ^ - [L]
+
+RewriteRule ^ index.php [QSA,L]
