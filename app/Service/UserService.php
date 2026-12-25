@@ -21,6 +21,12 @@ class UserService
         $this->repository = new UserRepository($pdo ?? Database::getConnection(Database::defaultEnv()));
     }
 
+    /** @return User[] */
+    public function listAll(?PDO $pdo = null): array
+    {
+        return (new UserRepository($pdo ?? Database::getConnection(Database::defaultEnv())))->findAll();
+    }
+
     private function validateEmail(string $email): string
     {
         $email = trim($email);

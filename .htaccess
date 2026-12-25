@@ -1,6 +1,6 @@
-; Absensi Online — .htaccess root (deploy shared hosting: InfinityFree / Hostinger).
-; Docroot hosting = folder ini; SEMUA eksekusi kode lewat folder public/.
-; File ini WAJIB tanpa UTF-8 BOM (BOM merusak parsing Apache).
+# Absensi Online — .htaccess root (deploy shared hosting: InfinityFree / Hostinger).
+# Docroot hosting = folder ini; SEMUA eksekusi kode lewat folder public/.
+# File ini WAJIB tanpa UTF-8 BOM (BOM merusak parsing Apache).
 
 Options -Indexes
 

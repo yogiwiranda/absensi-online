@@ -1,0 +1,1383 @@
+{
+  "openapi": "3.1.2",
+  "info": {
+    "title": "Absensi Online API",
+    "version": "1.0.0",
+    "license": {
+      "name": "Proprietary",
+      "identifier": "UNLICENSED"
+    },
+    "description": "REST API v1 untuk aplikasi Absensi Online (absensi online karyawan berbasis mobile: clock in/out dengan verifikasi wajah 128-d dan GPS radius kantor, master karyawan & upah harian, penggajian & slip gaji, pengajuan cuti/izin/sakit & lembur).\n\n### Autentikasi\nSemua endpoint membutuhkan header `X-API-Key` berisi API key (prefix `absk_` + 64 hex) yang dibuat admin di menu **API Client** (`/api-clients`). Key hanya ditampilkan sekali saat dibuat dan disimpan server sebagai hash SHA-256.\n\nHak efektif sebuah request adalah **irisan** antara `scopes` yang diberikan ke API client dan hak akses pemilik client (user yang membuatnya). Jika pemilik kehilangan sebuah permission, endpoint terkait otomatis ditolak (403).\n\n### Format respons\nSukses: `{ \"success\": true, \"message\": \"...\", \"data\": ... }`.\nGagal (validasi / 404 / 403 dari controller): `{ \"success\": false, \"message\": \"...\" }`.\nGagal autentikasi/otorisasi middleware API: `{ \"error\": \"...\" }` (401/403).\n\n### Cakupan data (row-level)\nRole `user` hanya dapat melihat data miliknya sendiri (absensi, pengajuan cuti/lembur, slip gaji milik karyawan yang tertaut ke akunnya). Mengakses slip karyawan lain akan menghasilkan 403. Endpoint clock-in/clock-out dan pembuatan cuti/lembur memakai karyawan yang tertaut ke pemilik API key.\n\n### Catatan verifikasi\n- `descriptor`: array 128 angka (atau string JSON array) hasil ekstraksi wajah; dibandingkan dengan template karyawan menggunakan jarak Euclidean, lolos bila `distance <= face_match_threshold` (default 0.6).\n- `lat`/`lng`: koordinat GPS; server menghitung haversine ke titik kantor dan menolak bila jarak > `attendance_radius_m` (default 100 m). Verifikasi selalu dihitung di server.\n- Tanggal memakai format `YYYY-MM-DD`, waktu `HH:MM` (WIB / Asia/Jakarta)."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Host yang sama dengan aplikasi web"
+    }
+  ],
+  "security": [
+    {
+      "ApiKeyAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Profil",
+      "description": "Informasi identitas API key, pemilik, karyawan tertaut, dan hak akses efektif."
+    },
+    {
+      "name": "Dashboard",
+      "description": "Ringkasan beranda: absensi hari ini, riwayat terakhir, dan jumlah karyawan aktif."
+    },
+    {
+      "name": "Karyawan",
+      "description": "Master data karyawan (butuh `employee.view` / `employee.manage`)."
+    },
+    {
+      "name": "Upah",
+      "description": "Setting upah harian global maupun perorangan (butuh `wage.manage`)."
+    },
+    {
+      "name": "Absensi",
+      "description": "Clock in / clock out dengan verifikasi wajah & GPS serta riwayat absensi."
+    },
+    {
+      "name": "Cuti & Izin",
+      "description": "Pengajuan cuti/izin/sakit dan persetujuan admin."
+    },
+    {
+      "name": "Lembur",
+      "description": "Pengajuan lembur dan persetujuan admin."
+    },
+    {
+      "name": "Penggajian",
+      "description": "Generate periode penggajian, daftar slip, dan akses slip gaji."
+    }
+  ],
+  "paths": {
+    "/api/v1/me": {
+      "get": {
+        "operationId": "getMe",
+        "tags": ["Profil"],
+        "summary": "Profil API client dan hak akses efektif",
+        "description": "Mengembalikan user pemilik API key, data karyawan yang tertaut (bila ada), informasi API client (tanpa key), dan daftar permission yang diizinkan (irisan scope client dengan hak pemilik).",
+        "responses": {
+          "200": {
+            "description": "Identitas dan hak akses API key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "data": { "$ref": "#/components/schemas/Me" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" }
+        }
+      }
+    },
+    "/api/v1/dashboard": {
+      "get": {
+        "operationId": "getDashboard",
+        "tags": ["Dashboard"],
+        "summary": "Ringkasan dashboard",
+        "description": "Butuh permission `dashboard.view`. Bila pemilik API key tertaut ke data karyawan, menyertakan absensi hari ini dan 5 absensi terakhir miliknya.",
+        "responses": {
+          "200": {
+            "description": "Ringkasan dashboard",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "data": { "$ref": "#/components/schemas/Dashboard" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/employees": {
+      "get": {
+        "operationId": "listEmployees",
+        "tags": ["Karyawan"],
+        "summary": "Daftar karyawan",
+        "description": "Butuh permission `employee.view`. Mendukung pencarian nama/NIP/jabatan, filter kategori, dan karyawan aktif saja.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Search" },
+          { "$ref": "#/components/parameters/Category" },
+          { "$ref": "#/components/parameters/ActiveOnly" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar karyawan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Employee" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "post": {
+        "operationId": "createEmployee",
+        "tags": ["Karyawan"],
+        "summary": "Tambah karyawan",
+        "description": "Butuh permission `employee.manage`. NIP/kode bersifat unik bila diisi; `user_id` opsional untuk menautkan akun login (1:1).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/EmployeeInput" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Karyawan berhasil dibuat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/Employee" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/employees/{id}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/Id" }
+      ],
+      "get": {
+        "operationId": "getEmployee",
+        "tags": ["Karyawan"],
+        "summary": "Detail karyawan",
+        "description": "Butuh permission `employee.view`.",
+        "responses": {
+          "200": {
+            "description": "Detail karyawan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "data": { "$ref": "#/components/schemas/Employee" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/v1/employees/{id}/update": {
+      "parameters": [
+        { "$ref": "#/components/parameters/Id" }
+      ],
+      "post": {
+        "operationId": "updateEmployee",
+        "tags": ["Karyawan"],
+        "summary": "Perbarui karyawan",
+        "description": "Butuh permission `employee.manage`. Mengganti data karyawan (body sama dengan tambah karyawan). Template wajah tidak diubah lewat endpoint ini.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/EmployeeInput" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Karyawan berhasil diperbarui",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/Employee" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/v1/wages": {
+      "get": {
+        "operationId": "listWages",
+        "tags": ["Upah"],
+        "summary": "Daftar setting upah harian",
+        "description": "Butuh permission `wage.manage`. `employee_id` null berarti upah global untuk semua karyawan harian; upah perorangan diprioritaskan di atas global pada tanggal berlaku.",
+        "parameters": [
+          { "$ref": "#/components/parameters/ActiveOnly" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar setting upah",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Wage" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "post": {
+        "operationId": "createWage",
+        "tags": ["Upah"],
+        "summary": "Tambah setting upah harian",
+        "description": "Butuh permission `wage.manage`. Validasi: nominal > 0, `effective_to` >= `effective_from`, tidak boleh overlap rentang aktif perorangan untuk karyawan yang sama.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/WageInput" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Upah berhasil dibuat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/Wage" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/attendances": {
+      "get": {
+        "operationId": "listAttendances",
+        "tags": ["Absensi"],
+        "summary": "Riwayat absensi",
+        "description": "Butuh permission `attendance.view`. Pemilik dengan `attendance.manage` dapat melihat semua karyawan dan memfilter `employee_id`; pengguna lain hanya melihat absensi miliknya sendiri (filter `employee_id` diabaikan).",
+        "parameters": [
+          { "$ref": "#/components/parameters/From" },
+          { "$ref": "#/components/parameters/To" },
+          { "$ref": "#/components/parameters/Status" },
+          { "$ref": "#/components/parameters/EmployeeIdQuery" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar absensi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Attendance" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/attendances/clock-in": {
+      "post": {
+        "operationId": "clockIn",
+        "tags": ["Absensi"],
+        "summary": "Clock in",
+        "description": "Butuh permission `attendance.clock`. Satu absensi per karyawan per tanggal (WIB). Berhasil bila wajah cocok (jarak <= threshold) dan koordinat berada dalam radius kantor. Status `terlambat` bila waktu > `work_start_time + late_tolerance_min`, selain itu `hadir`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ClockInput" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Clock in berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/Attendance" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "422": { "$ref": "#/components/responses/Unprocessable" }
+        }
+      }
+    },
+    "/api/v1/attendances/clock-out": {
+      "post": {
+        "operationId": "clockOut",
+        "tags": ["Absensi"],
+        "summary": "Clock out",
+        "description": "Butuh permission `attendance.clock`. Hanya bisa setelah clock in dan sekali per tanggal; verifikasi wajah + GPS sama dengan clock in.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ClockInput" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Clock out berhasil",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/Attendance" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "422": { "$ref": "#/components/responses/Unprocessable" }
+        }
+      }
+    },
+    "/api/v1/leaves": {
+      "get": {
+        "operationId": "listLeaves",
+        "tags": ["Cuti & Izin"],
+        "summary": "Daftar pengajuan cuti/izin/sakit",
+        "description": "Butuh permission `leave.view`. Pemilik dengan `leave.approve` melihat semua pengajuan; pengguna lain hanya miliknya sendiri.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Status" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar pengajuan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Leave" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "post": {
+        "operationId": "createLeave",
+        "tags": ["Cuti & Izin"],
+        "summary": "Ajukan cuti/izin/sakit",
+        "description": "Butuh permission `leave.create` dan akun tertaut ke data karyawan. Validasi: tanggal tidak mundur, `end_date` >= `start_date`, tidak overlap dengan pengajuan pending/approved lain. Status awal `pending`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/LeaveInput" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pengajuan berhasil dibuat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/Leave" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "422": { "$ref": "#/components/responses/Unprocessable" }
+        }
+      }
+    },
+    "/api/v1/leaves/{id}/approve": {
+      "parameters": [
+        { "$ref": "#/components/parameters/Id" }
+      ],
+      "post": {
+        "operationId": "approveLeave",
+        "tags": ["Cuti & Izin"],
+        "summary": "Setujui pengajuan cuti/izin/sakit",
+        "description": "Butuh permission `leave.approve`. Tidak boleh menyetujui pengajuan milik sendiri. Tanggal pengajuan yang belum memiliki clock in akan ditandai pada absensi dengan status sesuai jenis; tanggal yang sudah ada absensinya dilewati.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/NoteInput" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pengajuan disetujui",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/Leave" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/leaves/{id}/reject": {
+      "parameters": [
+        { "$ref": "#/components/parameters/Id" }
+      ],
+      "post": {
+        "operationId": "rejectLeave",
+        "tags": ["Cuti & Izin"],
+        "summary": "Tolak pengajuan cuti/izin/sakit",
+        "description": "Butuh permission `leave.approve`. Tidak mengubah data absensi.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/NoteInput" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pengajuan ditolak",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/Leave" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/overtimes": {
+      "get": {
+        "operationId": "listOvertimes",
+        "tags": ["Lembur"],
+        "summary": "Daftar pengajuan lembur",
+        "description": "Butuh permission `overtime.view`. Pemilik dengan `overtime.approve` melihat semua pengajuan; pengguna lain hanya miliknya sendiri.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Status" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar pengajuan lembur",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Overtime" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "post": {
+        "operationId": "createOvertime",
+        "tags": ["Lembur"],
+        "summary": "Ajukan lembur",
+        "description": "Butuh permission `overtime.create` dan akun tertaut ke data karyawan. Validasi: `end_time` > `start_time`, durasi dihitung server, tidak overlap dengan lembur pending/approved lain.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/OvertimeInput" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pengajuan lembur berhasil dibuat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/Overtime" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "422": { "$ref": "#/components/responses/Unprocessable" }
+        }
+      }
+    },
+    "/api/v1/overtimes/{id}/approve": {
+      "parameters": [
+        { "$ref": "#/components/parameters/Id" }
+      ],
+      "post": {
+        "operationId": "approveOvertime",
+        "tags": ["Lembur"],
+        "summary": "Setujui pengajuan lembur",
+        "description": "Butuh permission `overtime.approve`. Tidak boleh menyetujui pengajuan milik sendiri. Hanya lembur berstatus approved yang masuk perhitungan payroll.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/NoteInput" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pengajuan lembur disetujui",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/Overtime" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/overtimes/{id}/reject": {
+      "parameters": [
+        { "$ref": "#/components/parameters/Id" }
+      ],
+      "post": {
+        "operationId": "rejectOvertime",
+        "tags": ["Lembur"],
+        "summary": "Tolak pengajuan lembur",
+        "description": "Butuh permission `overtime.approve`.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/NoteInput" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pengajuan lembur ditolak",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/Overtime" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/payroll/periods": {
+      "get": {
+        "operationId": "listPayrollPeriods",
+        "tags": ["Penggajian"],
+        "summary": "Daftar periode penggajian",
+        "description": "Butuh permission `payroll.view`.",
+        "responses": {
+          "200": {
+            "description": "Daftar periode penggajian",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/PayrollPeriod" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/payroll/generate": {
+      "post": {
+        "operationId": "generatePayroll",
+        "tags": ["Penggajian"],
+        "summary": "Generate periode penggajian",
+        "description": "Butuh permission `payroll.generate`. Menghitung slip untuk seluruh karyawan `harian` aktif pada rentang tanggal (inklusif): `base_total` = jumlah upah efektif harian untuk absensi berstatus hadir/terlambat, `overtime_total` = menit lembur approved × tarif lembur per jam / 60, `take_home_pay` = base + lembur - potongan. Periode draft dapat di-generate ulang (upsert slug); periode final terkunci. Nilai disimpan sebagai snapshot.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/PeriodInput" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Periode penggajian berhasil di-generate",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/PayrollPeriod" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/payroll/periods/{id}/slips": {
+      "parameters": [
+        { "$ref": "#/components/parameters/Id" }
+      ],
+      "get": {
+        "operationId": "getPeriodSlips",
+        "tags": ["Penggajian"],
+        "summary": "Slip pada satu periode",
+        "description": "Butuh permission `payroll.view`. Pemilik dengan `payroll.generate`/`payroll.print` melihat semua slip periode; pengguna lain hanya slip miliknya sendiri.",
+        "responses": {
+          "200": {
+            "description": "Periode beserta slip gaji",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "data": { "$ref": "#/components/schemas/PeriodSlips" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    },
+    "/api/v1/payslips": {
+      "get": {
+        "operationId": "listPayslips",
+        "tags": ["Penggajian"],
+        "summary": "Daftar slip gaji",
+        "description": "Butuh permission `payroll.view`. Pemilik dengan `payroll.generate`/`payroll.print` melihat semua slip; pengguna lain hanya slip miliknya sendiri.",
+        "responses": {
+          "200": {
+            "description": "Daftar slip gaji",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Payslip" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/payslips/{id}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/Id" }
+      ],
+      "get": {
+        "operationId": "getPayslip",
+        "tags": ["Penggajian"],
+        "summary": "Detail slip gaji",
+        "description": "Butuh permission `payroll.view`. Pengguna non-admin hanya boleh mengakses slip miliknya sendiri; slip karyawan lain menghasilkan 403.",
+        "responses": {
+          "200": {
+            "description": "Detail slip gaji",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "data": { "$ref": "#/components/schemas/Payslip" }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "404": { "$ref": "#/components/responses/NotFound" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ApiKeyAuth": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "API key dari menu API Client dengan format `absk_` + 64 karakter hex. Disimpan server sebagai hash SHA-256."
+      }
+    },
+    "parameters": {
+      "Id": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "ID resource (integer positif).",
+        "schema": { "type": "integer", "minimum": 1 }
+      },
+      "Search": {
+        "name": "search",
+        "in": "query",
+        "required": false,
+        "description": "Cari pada nama, NIP, atau jabatan.",
+        "schema": { "type": "string" }
+      },
+      "Category": {
+        "name": "category",
+        "in": "query",
+        "required": false,
+        "description": "Filter kategori karyawan.",
+        "schema": { "type": "string", "enum": ["tetap", "kontrak", "harian"] }
+      },
+      "ActiveOnly": {
+        "name": "active_only",
+        "in": "query",
+        "required": false,
+        "description": "Set `1` untuk hanya data aktif.",
+        "schema": { "type": "string", "enum": ["1"] }
+      },
+      "Status": {
+        "name": "status",
+        "in": "query",
+        "required": false,
+        "description": "Filter status. Untuk absensi: `hadir`, `terlambat`, `cuti`, `izin`, `sakit`, `alpha`. Untuk pengajuan: `pending`, `approved`, `rejected`.",
+        "schema": { "type": "string" }
+      },
+      "EmployeeIdQuery": {
+        "name": "employee_id",
+        "in": "query",
+        "required": false,
+        "description": "Filter ID karyawan (hanya berlaku bila pemilik memiliki `attendance.manage`).",
+        "schema": { "type": "integer", "minimum": 1 }
+      },
+      "From": {
+        "name": "from",
+        "in": "query",
+        "required": false,
+        "description": "Tanggal awal (YYYY-MM-DD).",
+        "schema": { "type": "string", "format": "date" }
+      },
+      "To": {
+        "name": "to",
+        "in": "query",
+        "required": false,
+        "description": "Tanggal akhir (YYYY-MM-DD).",
+        "schema": { "type": "string", "format": "date" }
+      }
+    },
+    "responses": {
+      "Unauthorized": {
+        "description": "API key tidak dikirim, tidak valid, client nonaktif/kedaluwarsa, atau pemilik nonaktif.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/AuthError" }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "API key tidak memiliki hak akses untuk endpoint ini (di luar irisan scope ∩ hak pemilik).",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/AuthError" }
+          }
+        }
+      },
+      "BadRequest": {
+        "description": "Validasi gagal atau body JSON tidak valid.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" }
+          }
+        }
+      },
+      "Unprocessable": {
+        "description": "Akun API belum tertaut ke data karyawan.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Resource tidak ditemukan.",
+        "content": {
+          "application/json": {
+            "schema": { "$ref": "#/components/schemas/Error" }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": ["success", "message"],
+        "properties": {
+          "success": { "type": "boolean", "const": false },
+          "message": { "type": "string" }
+        }
+      },
+      "AuthError": {
+        "type": "object",
+        "required": ["error"],
+        "properties": {
+          "error": { "type": "string" }
+        }
+      },
+      "NoteInput": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": "string",
+            "description": "Catatan persetujuan/penolakan (opsional)."
+          }
+        }
+      },
+      "ClockInput": {
+        "type": "object",
+        "required": ["descriptor", "lat", "lng"],
+        "properties": {
+          "descriptor": {
+            "description": "Descriptor wajah 128 dimensi hasil ekstraksi di klien (array 128 angka atau string JSON array).",
+            "oneOf": [
+              { "type": "array", "items": { "type": "number" }, "minItems": 128, "maxItems": 128 },
+              { "type": "string" }
+            ]
+          },
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90,
+            "description": "Latitude posisi saat absensi."
+          },
+          "lng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180,
+            "description": "Longitude posisi saat absensi."
+          },
+          "now": {
+            "type": "string",
+            "description": "Opsional (alat uji): waktu lokal `YYYY-MM-DD HH:MM:SS` pengganti waktu server."
+          }
+        }
+      },
+      "EmployeeInput": {
+        "type": "object",
+        "required": ["name", "category"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 120 },
+          "nip": { "type": ["string", "null"], "description": "NIP / kode karyawan unik (opsional)." },
+          "category": { "type": "string", "enum": ["tetap", "kontrak", "harian"] },
+          "position": { "type": ["string", "null"] },
+          "phone": { "type": ["string", "null"] },
+          "join_date": { "type": ["string", "null"], "format": "date" },
+          "user_id": { "type": ["integer", "null"], "description": "Tautkan ke akun login (1:1, opsional)." },
+          "is_active": { "type": "boolean", "default": true }
+        }
+      },
+      "WageInput": {
+        "type": "object",
+        "required": ["amount", "effective_from"],
+        "properties": {
+          "employee_id": { "type": ["integer", "null"], "description": "Null = upah global untuk semua karyawan harian; isi ID untuk upah perorangan." },
+          "amount": { "type": "number", "exclusiveMinimum": 0 },
+          "effective_from": { "type": "string", "format": "date" },
+          "effective_to": { "type": ["string", "null"], "format": "date", "description": "Null = berlaku seterusnya." },
+          "is_active": { "type": "boolean", "default": true }
+        }
+      },
+      "LeaveInput": {
+        "type": "object",
+        "required": ["type", "start_date", "end_date", "reason"],
+        "properties": {
+          "type": { "type": "string", "enum": ["cuti", "izin", "sakit"] },
+          "start_date": { "type": "string", "format": "date" },
+          "end_date": { "type": "string", "format": "date" },
+          "reason": { "type": "string", "maxLength": 500 }
+        }
+      },
+      "OvertimeInput": {
+        "type": "object",
+        "required": ["overtime_date", "start_time", "end_time", "description"],
+        "properties": {
+          "overtime_date": { "type": "string", "format": "date" },
+          "start_time": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$", "description": "Jam mulai HH:MM." },
+          "end_time": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$", "description": "Jam selesai HH:MM, harus > start_time." },
+          "description": { "type": "string", "maxLength": 500 }
+        }
+      },
+      "PeriodInput": {
+        "type": "object",
+        "required": ["start_date", "end_date"],
+        "properties": {
+          "start_date": { "type": "string", "format": "date" },
+          "end_date": { "type": "string", "format": "date" }
+        }
+      },
+      "User": {
+        "type": "object",
+        "required": ["id", "name", "email", "role", "is_active"],
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "email": { "type": "string", "format": "email" },
+          "role": { "type": "string", "enum": ["superadmin", "admin", "user"] },
+          "is_active": { "type": "boolean" }
+        }
+      },
+      "MeClient": {
+        "type": "object",
+        "required": ["id", "name", "scopes", "is_active", "owner"],
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string" },
+          "description": { "type": "string" },
+          "scopes": { "type": "array", "items": { "type": "string" } },
+          "expires_at": { "type": ["string", "null"], "format": "date" },
+          "is_active": { "type": "boolean" },
+          "owner": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "integer" },
+              "name": { "type": ["string", "null"] },
+              "email": { "type": ["string", "null"] }
+            }
+          }
+        }
+      },
+      "MeEmployee": {
+        "type": "object",
+        "required": ["id", "name", "category", "is_active", "has_face_template"],
+        "properties": {
+          "id": { "type": "integer" },
+          "nip": { "type": ["string", "null"] },
+          "name": { "type": "string" },
+          "category": { "type": "string", "enum": ["tetap", "kontrak", "harian"] },
+          "is_active": { "type": "boolean" },
+          "has_face_template": { "type": "boolean" }
+        }
+      },
+      "Me": {
+        "type": "object",
+        "required": ["user", "employee", "client", "permissions"],
+        "properties": {
+          "user": { "$ref": "#/components/schemas/User" },
+          "employee": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/MeEmployee" },
+              { "type": "null" }
+            ]
+          },
+          "client": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/MeClient" },
+              { "type": "null" }
+            ]
+          },
+          "permissions": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Daftar permission efektif (irisan scope client dengan hak pemilik)."
+          }
+        }
+      },
+      "Dashboard": {
+        "type": "object",
+        "required": ["today_date", "employee", "today_attendance", "recent_attendances", "total_active_employees"],
+        "properties": {
+          "today_date": { "type": "string", "format": "date" },
+          "employee": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": ["id", "name", "category", "has_face_template"],
+                "properties": {
+                  "id": { "type": "integer" },
+                  "nip": { "type": ["string", "null"] },
+                  "name": { "type": "string" },
+                  "category": { "type": "string", "enum": ["tetap", "kontrak", "harian"] },
+                  "has_face_template": { "type": "boolean" }
+                }
+              },
+              { "type": "null" }
+            ]
+          },
+          "today_attendance": {
+            "oneOf": [
+              { "$ref": "#/components/schemas/Attendance" },
+              { "type": "null" }
+            ]
+          },
+          "recent_attendances": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Attendance" }
+          },
+          "total_active_employees": { "type": "integer" }
+        }
+      },
+      "Employee": {
+        "type": "object",
+        "required": ["id", "name", "category", "is_active", "has_face_template"],
+        "properties": {
+          "id": { "type": "integer" },
+          "user_id": { "type": ["integer", "null"] },
+          "nip": { "type": ["string", "null"] },
+          "name": { "type": "string" },
+          "category": { "type": "string", "enum": ["tetap", "kontrak", "harian"] },
+          "position": { "type": ["string", "null"] },
+          "phone": { "type": ["string", "null"] },
+          "join_date": { "type": ["string", "null"], "format": "date" },
+          "is_active": { "type": "boolean" },
+          "has_face_template": { "type": "boolean" },
+          "face_photo": { "type": ["string", "null"] },
+          "created_at": { "type": ["string", "null"] },
+          "updated_at": { "type": ["string", "null"] }
+        }
+      },
+      "Wage": {
+        "type": "object",
+        "required": ["id", "scope", "amount", "effective_from", "is_active"],
+        "properties": {
+          "id": { "type": "integer" },
+          "employee_id": { "type": ["integer", "null"] },
+          "employee_name": { "type": ["string", "null"] },
+          "scope": { "type": "string", "enum": ["global", "employee"] },
+          "amount": { "type": "number" },
+          "effective_from": { "type": "string", "format": "date" },
+          "effective_to": { "type": ["string", "null"], "format": "date" },
+          "is_active": { "type": "boolean" }
+        }
+      },
+      "Attendance": {
+        "type": "object",
+        "required": ["id", "employee_id", "attendance_date", "status"],
+        "properties": {
+          "id": { "type": "integer" },
+          "employee_id": { "type": "integer" },
+          "employee_name": { "type": ["string", "null"] },
+          "attendance_date": { "type": "string", "format": "date" },
+          "clock_in_at": { "type": ["string", "null"] },
+          "clock_out_at": { "type": ["string", "null"] },
+          "clock_in_lat": { "type": ["number", "null"] },
+          "clock_in_lng": { "type": ["number", "null"] },
+          "clock_out_lat": { "type": ["number", "null"] },
+          "clock_out_lng": { "type": ["number", "null"] },
+          "clock_in_distance_m": { "type": ["integer", "null"] },
+          "clock_out_distance_m": { "type": ["integer", "null"] },
+          "clock_in_face_score": { "type": ["number", "null"] },
+          "clock_out_face_score": { "type": ["number", "null"] },
+          "status": { "type": "string", "enum": ["hadir", "terlambat", "cuti", "izin", "sakit", "alpha"] },
+          "notes": { "type": ["string", "null"] }
+        }
+      },
+      "Leave": {
+        "type": "object",
+        "required": ["id", "employee_id", "type", "start_date", "end_date", "status"],
+        "properties": {
+          "id": { "type": "integer" },
+          "employee_id": { "type": "integer" },
+          "employee_name": { "type": ["string", "null"] },
+          "type": { "type": "string", "enum": ["cuti", "izin", "sakit"] },
+          "start_date": { "type": "string", "format": "date" },
+          "end_date": { "type": "string", "format": "date" },
+          "reason": { "type": "string" },
+          "attachment": { "type": ["string", "null"] },
+          "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+          "reviewed_by": { "type": ["integer", "null"] },
+          "reviewed_at": { "type": ["string", "null"] },
+          "review_note": { "type": ["string", "null"] },
+          "created_at": { "type": ["string", "null"] }
+        }
+      },
+      "Overtime": {
+        "type": "object",
+        "required": ["id", "employee_id", "overtime_date", "start_time", "end_time", "duration_minutes", "status"],
+        "properties": {
+          "id": { "type": "integer" },
+          "employee_id": { "type": "integer" },
+          "employee_name": { "type": ["string", "null"] },
+          "overtime_date": { "type": "string", "format": "date" },
+          "start_time": { "type": "string" },
+          "end_time": { "type": "string" },
+          "duration_minutes": { "type": "integer" },
+          "description": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+          "reviewed_by": { "type": ["integer", "null"] },
+          "reviewed_at": { "type": ["string", "null"] },
+          "review_note": { "type": ["string", "null"] },
+          "created_at": { "type": ["string", "null"] }
+        }
+      },
+      "PayrollPeriod": {
+        "type": "object",
+        "required": ["id", "start_date", "end_date", "status", "slip_count"],
+        "properties": {
+          "id": { "type": "integer" },
+          "start_date": { "type": "string", "format": "date" },
+          "end_date": { "type": "string", "format": "date" },
+          "status": { "type": "string", "enum": ["draft", "final"] },
+          "generated_at": { "type": ["string", "null"] },
+          "generated_by": { "type": ["integer", "null"] },
+          "generator_name": { "type": ["string", "null"] },
+          "slip_count": { "type": "integer" }
+        }
+      },
+      "Payslip": {
+        "type": "object",
+        "required": ["id", "slip_number", "period_id", "employee_id", "employee_name", "take_home_pay"],
+        "properties": {
+          "id": { "type": "integer" },
+          "slip_number": { "type": "string" },
+          "period_id": { "type": "integer" },
+          "period_start": { "type": ["string", "null"], "format": "date" },
+          "period_end": { "type": ["string", "null"], "format": "date" },
+          "employee_id": { "type": "integer" },
+          "employee_name": { "type": "string" },
+          "employee_code": { "type": ["string", "null"] },
+          "category": { "type": "string" },
+          "daily_wage": { "type": "number" },
+          "days_present": { "type": "integer" },
+          "base_total": { "type": "number" },
+          "overtime_minutes": { "type": "integer" },
+          "overtime_total": { "type": "number" },
+          "deduction": { "type": "number" },
+          "take_home_pay": { "type": "number" },
+          "details": {
+            "type": "object",
+            "description": "Snapshot rincian: days (tanggal, status, upah, clock in/out), overtimes (lembur approved), overtime_rate_per_hour.",
+            "properties": {
+              "days": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "date": { "type": "string", "format": "date" },
+                    "status": { "type": "string" },
+                    "wage": { "type": "number" },
+                    "clock_in": { "type": ["string", "null"] },
+                    "clock_out": { "type": ["string", "null"] }
+                  }
+                }
+              },
+              "overtimes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "date": { "type": "string", "format": "date" },
+                    "start_time": { "type": "string" },
+                    "end_time": { "type": "string" },
+                    "duration_minutes": { "type": "integer" },
+                    "description": { "type": "string" }
+                  }
+                }
+              },
+              "overtime_rate_per_hour": { "type": "number" }
+            }
+          }
+        }
+      },
+      "PeriodSlips": {
+        "type": "object",
+        "required": ["period", "slips"],
+        "properties": {
+          "period": { "$ref": "#/components/schemas/PayrollPeriod" },
+          "slips": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Payslip" }
+          }
+        }
+      }
+    }
+  }
+}
