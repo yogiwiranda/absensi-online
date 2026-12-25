@@ -142,7 +142,7 @@ Tabel: `users` (`email` UNIQUE VARCHAR 254, role `superadmin/admin/user`, `is_ac
 
 ## Work State
 
-**Implementasi selesai v1.0.0 (2026-12-26, belum rilis/tag GitHub).** Aplikasi lengkap sudah ada & teruji:
+**Rilis v1.0.0 selesai (2026-12-26).** Aplikasi lengkap ada & teruji:
 `app/` (Domain, Model, Repository, Service, Controller web + API, Middleware, View mobile Tailwind),
 `config/`, `public/` (asset, `docs/` Swagger UI, `js/face.js`), `scripts/seed.php` + `scripts/build-deploy.php`,
 `absensi-openapi.json` + `redocly.yaml` (lint 0 error/warning), `CHANGELOG.md`, `PANDUAN-DEPLOY-HOSTING.md`.
@@ -152,17 +152,18 @@ dan helper PDF sudah diperbaiki; komentar `.htaccess` root dikembalikan ke `#` (
 **Test suite PHPUnit lulus: 145 test, 734 assertion** (`vendor/bin/phpunit`, ~21 detik; `tests/TestCase.php` + helper).
 **Build deploy terverifikasi:** `php scripts/build-deploy.php` → `Desktop/absensi-online-v1.0.0-deploy.zip`
 (1368 file, ~6.56 MB, 0 BOM tersisa, semua self-verify lulus).
-Catatan: repo git lokal ada (first commit `52ccf1d`), banyak perubahan kode belum di-commit — workflow
-issue → branch → PR → merge → tag/release GitHub belum dijalankan (menunggu instruksi eksplisit user).
-Sisa data smoke di DB prod: user `budi.smoke@local.com`, karyawan TST001, upah 150000, absensi 2026-12-26,
-payroll period 1, API client "Smoke Client", backup `.zip` di `storage/backups/` & file dev di uploads/Logs
-(boleh dibersihkan; tidak ikut zip deploy).
+Workflow GitHub dijalankan: issue #1 → branch `feat/rilis-v1.0.0` → PR #2 → merge squash `a79e728` di `main`
+→ branch lokal/remote dihapus → tag & release `v1.0.0` (zip deploy diunggah sebagai release asset).
+Cakupan API 403 out-of-scope sudah teruji di `ApiAuthTest` (`testMissingClientScopeReturns403`,
+`testScopeCannotExceedOwnerPermission`, `testSuperadminWildcardScopeAllowsAnyPermission`).
+Data smoke eksplisit (user `budi.smoke@local.com`, karyawan TST001, upah global 150000, absensi terkait,
+payroll period 1 + slip, API client "Smoke Client", login attempts, sessions, backup `.zip`, log) sudah
+dibersihkan. Sisa data non-seed di DB prod yang dibiarkan: user `yogiwiranda@local.com`, karyawan `00000`
+(Super Admin) & `00001` (Yogi Wiranda), 1 absensi 2026-12-26 + 2 file upload dev (tidak ikut zip deploy).
 
 ## Next Move (opsional / menunggu keputusan user):
 
-- Commit perubahan + jalankan workflow GitHub (issue → branch → PR → merge squash → cleanup branch →
-  bump/tag `v1.0.0` → `gh release create` + upload zip deploy via `gh release upload`).
-- Opsional: bersihkan data smoke di DB prod (`public/uploads/faces/*`, `storage/backups/backup-*.zip`, log)
-  dan tambah test API 403 out-of-scope.
 - Operasional hosting mengikuti `PANDUAN-DEPLOY-HOSTING.md` (ekstrak zip ke `htdocs`, isi `.env`, buka domain,
   login `admin@local.com`/`admin123`, ganti password, atur koordinat/radius/jam masuk, aktifkan HTTPS untuk kamera/GPS).
+- Fitur lanjutan opsional: ekspor rekap Excel (PhpSpreadsheet sudah terpasang), dark mode, atau penyesuaian
+  kebijakan cuti berbayar bila dibutuhkan.
