@@ -25,7 +25,7 @@ npx @redocly/cli lint absensi-openapi.json                 # validasi spec (jala
 ## Deploy (zip shared hosting: InfinityFree / Hostinger)
 
 - `php scripts/build-deploy.php` (staging temp → `composer install --no-dev` → **strip UTF-8 BOM** semua file teks → zip entries **di root**, forward slash → self-verify; gagal = exit non-zero). **File baru/wajib deploy (`.htaccess` root, panduan, script) harus di-commit TANPA BOM** — builder hanya men-strip di staging, repo harus bersih.
-- Verifikasi bawaan builder: top-level = `app config docs public scripts storage vendor` + `.env.example .gitignore .htaccess composer.json composer.lock PANDUAN-DEPLOY-HOSTING.md` (tanpa wrapper/`./`/backslash); `.htaccess` root & `public/.htaccess` bebas BOM (cek byte dari dalam zip); tanpa `.env`/tests/logs/backup-zip; `APP_VERSION` sesuai; `uploads/Logs` hanya `.gitkeep`, `storage/backups` kosong.
+- Verifikasi bawaan builder: top-level = `app config docs public scripts storage vendor` + `.env.example .gitignore .htaccess composer.json composer.lock PANDUAN-DEPLOY-HOSTING.md absensi-openapi.json` (tanpa wrapper/`./`/backslash); `.htaccess` root & `public/.htaccess` bebas BOM (cek byte dari dalam zip), root `.htaccess` tanpa baris komentar `;`; tanpa `.env`/tests/logs/backup-zip; `APP_VERSION` sesuai; spec JSON valid; `uploads/Logs` hanya `.gitkeep`, `storage/backups` kosong.
 - `.htaccess` root: blok `app|config|docs|scripts|storage|vendor|tests` + rewrite semua request → `public/` (docroot hosting = htdocs/public_html, tak bisa arahkan vhost ke `public/`). **Tanpa install.php** — boot self-heal migrate+seed cukup isi `.env` lalu buka domain (panduan: `PANDUAN-DEPLOY-HOSTING.md`). Asset rilis: `gh release upload <tag> <zip> --clobber`.
 
 > **PENTING (dev server & Apache/Laragon)**: `php -S` **wajib** menyertakan `public/router.php` — tanpa itu file statis nyata bisa 404 dan route tak konsisten. Di Apache/Laragon `public/.htaccess` me-rewrite non-file/non-dir ke `index.php`; `Router::run()` membaca path dari `PATH_INFO` **dengan fallback `parse_url(REQUEST_URI, PHP_URL_PATH)`** — logika yang sama dipakai `app/View/header.php` untuk deteksi path (navbar active). **Document root vhost harus mengarah ke folder `public/`**.
@@ -142,16 +142,27 @@ Tabel: `users` (`email` UNIQUE VARCHAR 254, role `superadmin/admin/user`, `is_ac
 
 ## Work State
 
-**Pra-implementasi — dokumen perencanaan (2026-12-24, belum ada kode aplikasi).** Workspace baru berisi `.idea/`; belum ada git repo, `composer.json`, `app/`, `public/`, `tests/`, maupun kode PHP. Yang sudah dibuat: `AGENTS.md` (konvensi & rencana arsitektur, namespace `Programmerkeren\AbsensiOnline\`, DB `absensi_online`/`absensi_online_test`, cookie `ABS-*`), `README.md` (gambaran umum & fitur), `docs/logika-bisnis.puml` (activity absensi, kalkulasi gaji harian & slip, approval cuti/lembur, RBAC, ER). Belum ada test/implementasi.
+**Implementasi selesai v1.0.0 (2026-12-26, belum rilis/tag GitHub).** Aplikasi lengkap sudah ada & teruji:
+`app/` (Domain, Model, Repository, Service, Controller web + API, Middleware, View mobile Tailwind),
+`config/`, `public/` (asset, `docs/` Swagger UI, `js/face.js`), `scripts/seed.php` + `scripts/build-deploy.php`,
+`absensi-openapi.json` + `redocly.yaml` (lint 0 error/warning), `CHANGELOG.md`, `PANDUAN-DEPLOY-HOSTING.md`.
+REST API v1, backup/restore, rate limit login, RBAC, payroll + PDF Dompdf, cuti/lembur, dilaporkan selesai.
+Smoke test web (login → enrollment → absensi → payroll → PDF → backup → API) sukses; bug checkbox `is_active`
+dan helper PDF sudah diperbaiki; komentar `.htaccess` root dikembalikan ke `#` (sebelumnya `;` tidak valid Apache).
+**Test suite PHPUnit lulus: 145 test, 734 assertion** (`vendor/bin/phpunit`, ~21 detik; `tests/TestCase.php` + helper).
+**Build deploy terverifikasi:** `php scripts/build-deploy.php` → `Desktop/absensi-online-v1.0.0-deploy.zip`
+(1368 file, ~6.56 MB, 0 BOM tersisa, semua self-verify lulus).
+Catatan: repo git lokal ada (first commit `52ccf1d`), banyak perubahan kode belum di-commit — workflow
+issue → branch → PR → merge → tag/release GitHub belum dijalankan (menunggu instruksi eksplisit user).
+Sisa data smoke di DB prod: user `budi.smoke@local.com`, karyawan TST001, upah 150000, absensi 2026-12-26,
+payroll period 1, API client "Smoke Client", backup `.zip` di `storage/backups/` & file dev di uploads/Logs
+(boleh dibersihkan; tidak ikut zip deploy).
 
-## Next Move (belum dikerjakan):
+## Next Move (opsional / menunggu keputusan user):
 
-- Inisialisasi project: `composer.json` (PSR-4 `Programmerkeren\AbsensiOnline\` → `app/`, deps monolog/phpdotenv/dompdf/phpspreadsheet, dev phpunit), autoload `config/app.php` + `config/database.php`, `.env.example`, `phpunit.xml`, `public/index.php`, `public/router.php`, `.htaccess` + `public/.htaccess`, `.gitignore`.
-- `scripts/seed.php`: `migrateSchema()` seluruh tabel + `ensureColumn()`, seed `app_settings` (koordinat kantor placeholder, radius, jam masuk, toleransi, threshold wajah, tarif lembur), seed permissions + defaults, seed admin.
-- Core: `App/Router`, `View` (mobile shell + bottom nav), `Csrf`, `Flasher`, `Logging`, `SessionService`, `PermissionService`, `LoginThrottleService`, `HomeController` (login/logout/profil/password), RBAC `/permissions` + `/users`.
-- Master data: `employees` CRUD + enrollment wajah (kamera/upload → descriptor), `daily_wages` CRUD (global/perorangan + rentang berlaku).
-- Absensi: halaman clock in/out mobile (kamera + GPS), service validasi wajah + haversine radius + terlambat, riwayat absensi (admin + milik sendiri).
-- Penggajian: generate periode (`PayrollService`), halaman slip per periode + print PDF Dompdf, filter akses karyawan harian hanya milik sendiri, export rekap opsional (PhpSpreadsheet).
-- Pengajuan: cuti/izin/sakit & lembur (form karyawan, list + approve/reject admin, penandaan absensi).
-- Lanjutan: REST API v1 + `absensi-openapi.json` + Swagger UI `/docs/`, backup/restore, deploy zip `scripts/build-deploy.php` + `PANDUAN-DEPLOY-HOSTING.md`, data dummy superadmin, CHANGELOG + rilis v1.0.0.
-- Kebutuhan operasional: library deteksi wajah lokal (vendored di `public/js/face/`) + build Tailwind (source `public/css/src.css` → `public/css/app.css`).
+- Commit perubahan + jalankan workflow GitHub (issue → branch → PR → merge squash → cleanup branch →
+  bump/tag `v1.0.0` → `gh release create` + upload zip deploy via `gh release upload`).
+- Opsional: bersihkan data smoke di DB prod (`public/uploads/faces/*`, `storage/backups/backup-*.zip`, log)
+  dan tambah test API 403 out-of-scope.
+- Operasional hosting mengikuti `PANDUAN-DEPLOY-HOSTING.md` (ekstrak zip ke `htdocs`, isi `.env`, buka domain,
+  login `admin@local.com`/`admin123`, ganti password, atur koordinat/radius/jam masuk, aktifkan HTTPS untuk kamera/GPS).
