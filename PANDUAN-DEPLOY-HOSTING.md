@@ -90,6 +90,7 @@ Semua pengaturan ada di menu **Pengaturan / Permissions** (`/permissions`) dan m
   sekaligus; akun & karyawan dibuat nonaktif dan diaktifkan admin lewat menu Pengguna. Aktivasi/nonaktivasi akun
   otomatis menyinkronkan status karyawan tertaut. Tambah pengguna admin juga membuat data karyawan sekaligus.
 - **Upah harian**: atur upah global (`employee_id = NULL`) atau perorangan (mengalahkan global).
+- **Finalisasi payroll**: tombol Finalkan hanya aktif jika periode memiliki slip dengan minimal satu hari berbayar dan semua absensi hadir/terlambat sudah lengkap clock in & clock out. Jika belum lengkap, daftar penghalang ditampilkan; lengkapi clock out lalu generate ulang periode draft sebelum finalisasi.
 - **Akun login karyawan**: pembuatan akun baru otomatis membuat karyawan tertaut; untuk menautkan akun yang sudah ada
   ke karyawan yang ada, gunakan kolom akun login di form Karyawan (`employees.user_id`).
 

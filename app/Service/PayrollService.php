@@ -75,6 +75,67 @@ class PayrollService
         return $this->slips->findAll($employeeId);
     }
 
+    /** @return string[] */
+    public function finalizeIssues(PayrollPeriod $period): array
+    {
+        $slips = $this->slips->findByPeriod($period->id);
+        if ($slips === []) {
+            return ["Belum ada slip gaji pada periode ini. Generate slip terlebih dahulu."];
+        }
+
+        $issues = [];
+        $totalDaysPresent = 0;
+        $incompleteSnapshots = [];
+        $employeeIds = [];
+
+        foreach ($slips as $slip) {
+            $employeeIds[] = $slip->employeeId;
+            $totalDaysPresent += $slip->daysPresent;
+            $days = $slip->detailArray()["days"] ?? [];
+
+            if (!is_array($days)) {
+                continue;
+            }
+
+            foreach ($days as $day) {
+                if (!is_array($day) || !in_array((string) ($day["status"] ?? ""), self::PAID_STATUSES, true)) {
+                    continue;
+                }
+                $clockIn = trim((string) ($day["clock_in"] ?? ""));
+                $clockOut = trim((string) ($day["clock_out"] ?? ""));
+                if ($clockIn === "" || $clockOut === "") {
+                    $incompleteSnapshots[] = $slip->employeeName . " (" . (string) ($day["date"] ?? "-") . ")";
+                }
+            }
+        }
+
+        if ($totalDaysPresent <= 0) {
+            $issues[] = "Belum ada hari kerja berbayar (hadir/terlambat) pada periode ini.";
+        }
+
+        if ($incompleteSnapshots !== []) {
+            $issues[] = "Slip belum memuat jam kerja lengkap untuk " . count($incompleteSnapshots) . " hari: "
+                . $this->summarizeItems($incompleteSnapshots)
+                . ". Generate ulang periode setelah semua clock out tercatat.";
+        }
+
+        $incomplete = $this->attendances->findIncompletePaidForEmployeesInRange(
+            $employeeIds,
+            $period->startDate,
+            $period->endDate
+        );
+        if ($incomplete !== []) {
+            $items = array_map(
+                static fn ($attendance) => ($attendance->employeeName ?? "Karyawan") . " (" . $attendance->attendanceDate . ")",
+                $incomplete
+            );
+            $issues[] = "Masih ada " . count($incomplete) . " absensi hadir/terlambat yang belum lengkap clock in/clock out: "
+                . $this->summarizeItems($items) . ".";
+        }
+
+        return $issues;
+    }
+
     public function setStatus(int $periodId, string $status): void
     {
         $period = $this->periods->findById($periodId);
@@ -87,7 +148,22 @@ class PayrollService
         if ($status === "final" && $period->status === "final") {
             throw new ValidationException("Periode penggajian sudah final");
         }
+        if ($status === "final") {
+            $issues = $this->finalizeIssues($period);
+            if ($issues !== []) {
+                throw new ValidationException("Tidak dapat finalkan periode penggajian: " . implode(" ", $issues));
+            }
+        }
         $this->periods->updateStatus($periodId, $status);
+    }
+
+    /** @param string[] $items */
+    private function summarizeItems(array $items, int $limit = 3): string
+    {
+        $preview = implode(", ", array_slice($items, 0, $limit));
+        $remaining = count($items) - $limit;
+
+        return $remaining > 0 ? $preview . ", dan " . $remaining . " lainnya" : $preview;
     }
 
     public function generate(string $startDate, string $endDate, int $actorId): PayrollPeriod

@@ -67,6 +67,18 @@ final class PayrollServiceTest extends TestCase
         );
     }
 
+    private function clockOut(Employee $employee, string $date, string $time = "17:00:00"): void
+    {
+        (new AttendanceService(self::$pdo))->clockOut(
+            $employee->id,
+            $this->descriptor(0.5),
+            self::LAT,
+            self::LNG,
+            null,
+            $date . " " . $time
+        );
+    }
+
     private function markLeave(Employee $employee, string $date, string $status): void
     {
         (new AttendanceRepository(self::$pdo))->markLeave($employee->id, $date, $status, "test");
@@ -296,6 +308,7 @@ final class PayrollServiceTest extends TestCase
         $d = $this->futureDate(1);
         $this->createGlobalWage("100000", "2026-01-01");
         $this->attend($employee, $d);
+        $this->clockOut($employee, $d);
 
         $period = $this->service->generate($d, $d, $this->adminId);
         $this->service->setStatus($period->id, "final");
@@ -368,6 +381,136 @@ final class PayrollServiceTest extends TestCase
         $this->assertSame(0.0, $slip->dailyWage);
         $this->assertSame(0.0, $slip->baseTotal);
         $this->assertSame(0.0, $slip->takeHomePay);
+    }
+
+    public function testFinalizeRejectedWithoutSlips(): void
+    {
+        $d = $this->futureDate(1);
+        $period = $this->service->generate($d, $d, $this->adminId);
+
+        $issues = $this->service->finalizeIssues($period);
+        $this->assertCount(1, $issues);
+        $this->assertStringContainsString("Belum ada slip", $issues[0]);
+
+        try {
+            $this->service->setStatus($period->id, "final");
+            $this->fail("Finalisasi tanpa slip seharusnya ditolak");
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString("Belum ada slip", $exception->getMessage());
+        }
+
+        $this->assertSame("draft", $this->service->findPeriod($period->id)?->status);
+    }
+
+    public function testFinalizeRejectedWithoutPaidWorkday(): void
+    {
+        $this->makeHarian("Tanpa Kehadiran", "TK001");
+        $d = $this->futureDate(1);
+        $period = $this->service->generate($d, $d, $this->adminId);
+
+        $issues = $this->service->finalizeIssues($period);
+        $this->assertNotEmpty($issues);
+        $this->assertStringContainsString("Belum ada hari kerja berbayar", implode(" ", $issues));
+
+        try {
+            $this->service->setStatus($period->id, "final");
+            $this->fail("Finalisasi tanpa hari berbayar seharusnya ditolak");
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString("Belum ada hari kerja berbayar", $exception->getMessage());
+        }
+
+        $this->assertSame("draft", $this->service->findPeriod($period->id)?->status);
+    }
+
+    public function testFinalizeRejectedWhenPaidAttendanceMissingClockOut(): void
+    {
+        $employee = $this->makeHarian("Belum Pulang", "BP001");
+        $d = $this->futureDate(1);
+        $this->createGlobalWage("100000", "2026-01-01");
+        $this->attend($employee, $d);
+
+        $period = $this->service->generate($d, $d, $this->adminId);
+        $issues = implode(" ", $this->service->finalizeIssues($period));
+
+        $this->assertStringContainsString("Slip belum memuat jam kerja lengkap", $issues);
+        $this->assertStringContainsString("Belum Pulang (" . $d . ")", $issues);
+        $this->assertStringContainsString("belum lengkap clock in/clock out", $issues);
+
+        try {
+            $this->service->setStatus($period->id, "final");
+            $this->fail("Finalisasi dengan clock out kosong seharusnya ditolak");
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString("Tidak dapat finalkan", $exception->getMessage());
+        }
+
+        $this->assertSame("draft", $this->service->findPeriod($period->id)?->status);
+    }
+
+    public function testFinalizeSucceedsWhenAllPaidDaysCompleteAndLeaveIgnored(): void
+    {
+        $present = $this->makeHarian("Jam Lengkap", "JL001");
+        $leaveOnly = $this->makeHarian("Hanya Cuti", "HC001");
+        $d = $this->futureDate(1);
+        $d2 = $this->shiftDate($d, 1);
+        $this->createGlobalWage("100000", "2026-01-01");
+        $this->attend($present, $d, "07:50:00");
+        $this->clockOut($present, $d, "17:00:00");
+        $this->markLeave($leaveOnly, $d, "cuti");
+
+        $period = $this->service->generate($d, $d2, $this->adminId);
+
+        $this->assertSame([], $this->service->finalizeIssues($period));
+        $this->service->setStatus($period->id, "final");
+        $this->assertSame("final", $this->service->findPeriod($period->id)?->status);
+    }
+
+    public function testFinalizeRequiresRegenerateWhenSlipSnapshotIsStale(): void
+    {
+        $employee = $this->makeHarian("Snapshot Jam", "SJ001");
+        $d = $this->futureDate(1);
+        $this->createGlobalWage("100000", "2026-01-01");
+        $this->attend($employee, $d);
+        $period = $this->service->generate($d, $d, $this->adminId);
+        $this->clockOut($employee, $d, "17:00:00");
+
+        $issues = implode(" ", $this->service->finalizeIssues($period));
+        $this->assertStringContainsString("Slip belum memuat jam kerja lengkap", $issues);
+        $this->assertStringNotContainsString("belum lengkap clock in/clock out", $issues);
+
+        try {
+            $this->service->setStatus($period->id, "final");
+            $this->fail("Finalisasi dengan snapshot slip belum lengkap seharusnya ditolak");
+        } catch (ValidationException $exception) {
+            $this->assertStringContainsString("Generate ulang periode", $exception->getMessage());
+        }
+        $this->assertSame("draft", $this->service->findPeriod($period->id)?->status);
+
+        $regenerated = $this->service->generate($d, $d, $this->adminId);
+        $this->assertSame($period->id, $regenerated->id);
+        $this->assertSame([], $this->service->finalizeIssues($regenerated));
+        $this->service->setStatus($regenerated->id, "final");
+        $this->assertSame("final", $this->service->findPeriod($period->id)?->status);
+    }
+
+    public function testFinalizeRejectedWhenIncompleteAttendanceAddedAfterGenerate(): void
+    {
+        $employee = $this->makeHarian("Absen Baru", "AB001");
+        $d = $this->futureDate(1);
+        $d2 = $this->shiftDate($d, 1);
+        $this->createGlobalWage("100000", "2026-01-01");
+        $this->attend($employee, $d);
+        $this->clockOut($employee, $d);
+        $period = $this->service->generate($d, $d2, $this->adminId);
+        $this->attend($employee, $d2);
+
+        $issues = implode(" ", $this->service->finalizeIssues($period));
+        $this->assertStringContainsString("Masih ada 1 absensi", $issues);
+        $this->assertStringContainsString("Absen Baru (" . $d2 . ")", $issues);
+        $this->assertStringNotContainsString("Slip belum memuat", $issues);
+
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessageMatches('/clock out/i');
+        $this->service->setStatus($period->id, "final");
     }
 
     public function testSlipQueriesAndNumber(): void

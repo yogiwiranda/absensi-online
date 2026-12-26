@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Programmerkeren\AbsensiOnline\Domain\Employee;
+
+$finalizeIssues = $finalizeIssues ?? [];
 ?>
 <section class="card">
     <div class="flex items-start justify-between gap-2">
@@ -18,12 +20,24 @@ use Programmerkeren\AbsensiOnline\Domain\Employee;
         <?php endif; ?>
         <?php if ($period->status === "draft"): ?>
             <form method="post" action="/payroll/<?= (int) $period->id ?>/finalize" class="inline">
-                <button type="submit" class="btn btn-primary btn-sm" data-confirm="Tandai periode ini FINAL? Setelah final, periode tidak dapat di-generate ulang."><?= absIcon("check", "h-3.5 w-3.5") ?> Finalkan</button>
+                <button type="submit" class="btn btn-primary btn-sm"<?= $finalizeIssues !== [] ? " disabled" : "" ?> data-confirm="Tandai periode ini FINAL? Setelah final, periode tidak dapat di-generate ulang."><?= absIcon("check", "h-3.5 w-3.5") ?> Finalkan</button>
             </form>
         <?php endif; ?>
         <a class="btn btn-secondary btn-sm" href="/payroll">Kembali</a>
     </div>
 </section>
+
+<?php if ($period->status === "draft" && $finalizeIssues !== []): ?>
+    <section class="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-800">
+        <p class="font-bold">Finalisasi belum dapat dilakukan</p>
+        <ul class="mt-1 list-disc space-y-1 pl-4">
+            <?php foreach ($finalizeIssues as $issue): ?>
+                <li><?= e($issue) ?></li>
+            <?php endforeach; ?>
+        </ul>
+        <p class="mt-2">Lengkapi clock out seluruh absensi berbayar, lalu generate ulang periode draft sebelum finalisasi.</p>
+    </section>
+<?php endif; ?>
 
 <?php if ($slips === []): ?>
     <div class="empty">Belum ada slip pada periode ini. Pastikan ada karyawan harian aktif, upah, dan absensi pada rentang tanggal.</div>

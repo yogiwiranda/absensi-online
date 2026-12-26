@@ -59,6 +59,7 @@ Absensi Online dirancang untuk karyawan yang bekerja di lapangan maupun kantor. 
   - Lembur = menit lembur **approved** × tarif lembur per jam.
   - Gaji bersih = gaji pokok + lembur − potongan.
   - Data disimpan sebagai **snapshot** (tidak berubah walau master diubah).
+- **Finalisasi periode** hanya dapat dilakukan jika sudah ada slip dengan minimal satu hari kerja berbayar (hadir/terlambat) dan seluruh absensi berbayar pada periode sudah lengkap **clock in & clock out**. Bila clock out dilengkapi setelah generate, generate ulang periode draft terlebih dahulu.
 - **Print slip gaji** per karyawan per periode (PDF via Dompdf), bisa cetak semua atau per karyawan.
 - **Karyawan harian hanya dapat melihat & mencetak slip gajinya sendiri**; akses slip karyawan lain ditolak (403).
 
