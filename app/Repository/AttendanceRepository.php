@@ -56,6 +56,30 @@ class AttendanceRepository
         return array_map(static fn (array $row) => Attendance::fromRow($row), $stmt->fetchAll());
     }
 
+    /**
+     * @param int[] $employeeIds
+     * @return Attendance[]
+     */
+    public function findIncompletePaidForEmployeesInRange(array $employeeIds, string $from, string $to): array
+    {
+        $employeeIds = array_values(array_unique(array_map("intval", $employeeIds)));
+        if ($employeeIds === []) {
+            return [];
+        }
+
+        $placeholders = implode(",", array_fill(0, count($employeeIds), "?"));
+        $stmt = $this->pdo->prepare(
+            self::SELECT . " WHERE a.employee_id IN (" . $placeholders . ")
+                AND a.attendance_date BETWEEN ? AND ?
+                AND a.status IN ('hadir', 'terlambat')
+                AND (a.clock_in_at IS NULL OR a.clock_out_at IS NULL)
+                ORDER BY a.attendance_date ASC, e.name ASC"
+        );
+        $stmt->execute([...$employeeIds, $from, $to]);
+
+        return array_map(static fn (array $row) => Attendance::fromRow($row), $stmt->fetchAll());
+    }
+
     /** @return Attendance[] */
     public function findAll(?int $employeeId = null, ?string $from = null, ?string $to = null, ?string $status = null, ?int $limit = null): array
     {

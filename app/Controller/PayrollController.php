@@ -65,6 +65,7 @@ class PayrollController
             "user" => $user,
             "period" => $period,
             "slips" => $service->slipsForPeriod($period->id),
+            "finalizeIssues" => $period->status === "draft" ? $service->finalizeIssues($period) : [],
         ]);
     }
 

@@ -159,6 +159,19 @@ while (Ada karyawan kategori harian yang aktif?) is (ya)
   :Simpan snapshot daily_payslips (nama, kode, kategori, nominal, detail JSON);
 endwhile (selesai)
 
+if (Admin menekan Finalkan?) then (ya)
+  :Cek: ada slip & total days_present > 0;
+  :Cek: semua hari berbayar (snapshot slip & attendances terkini) punya clock in + clock out;
+  if (Semua jam kerja lengkap?) then (ya)
+    :Status periode = final (terkunci);
+  else (tidak)
+    :Tolak finalisasi + tampilkan daftar penghalang;
+    :Lengkapi clock out lalu generate ulang periode draft;
+  endif
+else (tidak)
+  :Status periode tetap draft;
+endif
+
 :Periode payroll tersimpan (draft / final);
 :Admin / karyawan buka daftar slip;
 
