@@ -15,6 +15,7 @@ use Programmerkeren\AbsensiOnline\Controller\Api\WageController as ApiWageContro
 use Programmerkeren\AbsensiOnline\Controller\AttendanceController;
 use Programmerkeren\AbsensiOnline\Controller\BackupController;
 use Programmerkeren\AbsensiOnline\Controller\DocsController;
+use Programmerkeren\AbsensiOnline\Controller\DivisionController;
 use Programmerkeren\AbsensiOnline\Controller\EmployeeController;
 use Programmerkeren\AbsensiOnline\Controller\HomeController;
 use Programmerkeren\AbsensiOnline\Controller\LeaveController;
@@ -47,6 +48,15 @@ Router::get("/attendance", [AttendanceController::class, "index"], [MustLogin::c
 Router::post("/attendance/clock-in", [AttendanceController::class, "clockIn"], [MustLogin::class, [MustPermission::class, "attendance.clock"]]);
 Router::post("/attendance/clock-out", [AttendanceController::class, "clockOut"], [MustLogin::class, [MustPermission::class, "attendance.clock"]]);
 Router::get("/attendances", [AttendanceController::class, "history"], [MustLogin::class, [MustPermission::class, "attendance.view"]]);
+
+// ---------- Divisi ----------
+Router::get("/divisions", [DivisionController::class, "index"], [MustLogin::class, [MustPermission::class, "employee.manage"]]);
+Router::get("/divisions/create", [DivisionController::class, "create"], [MustLogin::class, [MustPermission::class, "employee.manage"]]);
+Router::post("/divisions", [DivisionController::class, "store"], [MustLogin::class, [MustPermission::class, "employee.manage"]]);
+Router::get("/divisions/(\d+)/edit", [DivisionController::class, "edit"], [MustLogin::class, [MustPermission::class, "employee.manage"]]);
+Router::post("/divisions/(\d+)", [DivisionController::class, "update"], [MustLogin::class, [MustPermission::class, "employee.manage"]]);
+Router::post("/divisions/(\d+)/toggle", [DivisionController::class, "toggle"], [MustLogin::class, [MustPermission::class, "employee.manage"]]);
+Router::post("/divisions/(\d+)/delete", [DivisionController::class, "delete"], [MustLogin::class, [MustPermission::class, "employee.manage"]]);
 
 // ---------- Karyawan ----------
 Router::get("/employees", [EmployeeController::class, "index"], [MustLogin::class, [MustPermission::class, "employee.view"]]);

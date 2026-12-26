@@ -23,6 +23,34 @@ if (!function_exists("ensureColumn")) {
     }
 }
 
+if (!function_exists("ensureIndex")) {
+    function ensureIndex(PDO $pdo, string $table, string $index, string $definition): void
+    {
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM information_schema.STATISTICS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND INDEX_NAME = ?"
+        );
+        $stmt->execute([$table, $index]);
+        if ((int) $stmt->fetchColumn() === 0) {
+            $pdo->exec("ALTER TABLE `" . $table . "` ADD " . $definition);
+        }
+    }
+}
+
+if (!function_exists("ensureForeignKey")) {
+    function ensureForeignKey(PDO $pdo, string $table, string $constraint, string $definition): void
+    {
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS
+             WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = ? AND CONSTRAINT_NAME = ? AND CONSTRAINT_TYPE = 'FOREIGN KEY'"
+        );
+        $stmt->execute([$table, $constraint]);
+        if ((int) $stmt->fetchColumn() === 0) {
+            $pdo->exec("ALTER TABLE `" . $table . "` ADD CONSTRAINT `" . $constraint . "` " . $definition);
+        }
+    }
+}
+
 if (!function_exists("migrateSchema")) {
     function migrateSchema(PDO $pdo): void
     {
@@ -103,9 +131,20 @@ if (!function_exists("migrateSchema")) {
                 UNIQUE KEY uq_login_attempts_scope_key (scope, attempt_key)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
+            "CREATE TABLE IF NOT EXISTS divisions (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                name VARCHAR(80) NOT NULL,
+                is_active TINYINT(1) NOT NULL DEFAULT 1,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (id),
+                UNIQUE KEY uq_divisions_name (name)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
             "CREATE TABLE IF NOT EXISTS employees (
                 id INT UNSIGNED NOT NULL AUTO_INCREMENT,
                 user_id INT UNSIGNED NULL,
+                division_id INT UNSIGNED NULL,
                 nip VARCHAR(30) NULL,
                 name VARCHAR(100) NOT NULL,
                 category ENUM('tetap','kontrak','harian') NOT NULL DEFAULT 'harian',
@@ -121,7 +160,9 @@ if (!function_exists("migrateSchema")) {
                 PRIMARY KEY (id),
                 UNIQUE KEY uq_employees_user (user_id),
                 UNIQUE KEY uq_employees_nip (nip),
-                CONSTRAINT fk_employees_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
+                KEY idx_employees_division (division_id),
+                CONSTRAINT fk_employees_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL,
+                CONSTRAINT fk_employees_division FOREIGN KEY (division_id) REFERENCES divisions (id) ON DELETE SET NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
             "CREATE TABLE IF NOT EXISTS daily_wages (
@@ -254,9 +295,12 @@ if (!function_exists("migrateSchema")) {
         // Kolom yang ditambahkan setelah rilis awal (upgrade aman untuk instalasi lama).
         ensureColumn($pdo, "api_clients", "description", "VARCHAR(255) NOT NULL DEFAULT '' AFTER name");
         ensureColumn($pdo, "api_clients", "scopes", "TEXT NULL AFTER token_hash");
+        ensureColumn($pdo, "employees", "division_id", "INT UNSIGNED NULL AFTER user_id");
         ensureColumn($pdo, "employees", "face_descriptor", "TEXT NULL AFTER is_active");
         ensureColumn($pdo, "employees", "face_photo", "VARCHAR(255) NULL AFTER face_descriptor");
         ensureColumn($pdo, "employees", "is_dummy", "TINYINT(1) NOT NULL DEFAULT 0 AFTER face_photo");
+        ensureIndex($pdo, "employees", "idx_employees_division", "KEY idx_employees_division (division_id)");
+        ensureForeignKey($pdo, "employees", "fk_employees_division", "FOREIGN KEY (division_id) REFERENCES divisions (id) ON DELETE SET NULL");
         ensureColumn($pdo, "attendances", "clock_out_face_score", "DECIMAL(5,4) NULL AFTER clock_in_face_score");
         ensureColumn($pdo, "attendances", "clock_out_photo", "VARCHAR(255) NULL AFTER clock_out_distance_m");
         ensureColumn($pdo, "daily_payslips", "details", "LONGTEXT NULL AFTER take_home_pay");
@@ -278,6 +322,62 @@ if (!function_exists("seedMasterData")) {
         if (!$settings->has("backup_last_run")) {
             $settings->set("backup_last_run", "0");
         }
+
+        if ((int) $pdo->query("SELECT COUNT(*) FROM divisions")->fetchColumn() === 0) {
+            $insert = $pdo->prepare("INSERT INTO divisions (name, is_active) VALUES (?, 1)");
+            foreach (["Umum", "Keuangan", "Produksi", "Logistik"] as $name) {
+                $insert->execute([$name]);
+            }
+        }
+    }
+}
+
+if (!function_exists("backfillEmployeesForUsers")) {
+    function backfillEmployeesForUsers(PDO $pdo): int
+    {
+        $divisionId = (int) ($pdo->query("SELECT id FROM divisions ORDER BY (name = 'Umum') DESC, id ASC LIMIT 1")->fetchColumn() ?: 0);
+        if ($divisionId === 0) {
+            $pdo->exec("INSERT INTO divisions (name, is_active) VALUES ('Umum', 1)");
+            $divisionId = (int) $pdo->lastInsertId();
+        }
+
+        $users = $pdo->query(
+            "SELECT u.id, u.name, u.is_active FROM users u
+             LEFT JOIN employees e ON e.user_id = u.id
+             WHERE e.id IS NULL ORDER BY u.id ASC"
+        )->fetchAll();
+
+        $nipTaken = $pdo->prepare("SELECT COUNT(*) FROM employees WHERE nip = ?");
+        $insert = $pdo->prepare(
+            "INSERT INTO employees (user_id, division_id, nip, name, category, is_active, is_dummy)
+             VALUES (?, ?, ?, ?, 'harian', ?, 0)"
+        );
+
+        $created = 0;
+        foreach ($users as $account) {
+            $userId = (int) $account["id"];
+            $nip = "USR-" . str_pad((string) $userId, 5, "0", STR_PAD_LEFT);
+            $suffix = 1;
+            while (true) {
+                $nipTaken->execute([$nip]);
+                if ((int) $nipTaken->fetchColumn() === 0) {
+                    break;
+                }
+                $nip = "USR-" . $userId . "-" . $suffix;
+                $suffix++;
+            }
+
+            $insert->execute([
+                $userId,
+                $divisionId,
+                $nip,
+                $account["name"],
+                !empty($account["is_active"]) ? 1 : 0,
+            ]);
+            $created++;
+        }
+
+        return $created;
     }
 }
 
@@ -350,6 +450,7 @@ if (PHP_SAPI === "cli" && isset($argv[0]) && realpath($argv[0]) === __FILE__) {
     seedMasterData($pdo);
     seedPermissions($pdo);
     seedAdminUser($pdo);
+    $backfilled = backfillEmployeesForUsers($pdo);
 
-    echo "Seed selesai (" . $env . "): schema, settings, permissions, admin@local.com / admin123" . PHP_EOL;
+    echo "Seed selesai (" . $env . "): schema, settings, permissions, admin@local.com / admin123, backfill karyawan: " . $backfilled . PHP_EOL;
 }

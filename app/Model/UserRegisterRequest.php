@@ -10,6 +10,12 @@ class UserRegisterRequest
         public string $name,
         public string $email,
         public string $password,
+        public string $nip = "",
+        public string $category = "harian",
+        public string $divisionId = "",
+        public string $position = "",
+        public string $phone = "",
+        public string $joinDate = "",
     ) {
     }
 
@@ -19,6 +25,12 @@ class UserRegisterRequest
             name: trim((string) ($post["name"] ?? "")),
             email: trim((string) ($post["email"] ?? "")),
             password: (string) ($post["password"] ?? ""),
+            nip: trim((string) ($post["nip"] ?? "")),
+            category: trim((string) ($post["category"] ?? "harian")),
+            divisionId: trim((string) ($post["division_id"] ?? "")),
+            position: trim((string) ($post["position"] ?? "")),
+            phone: trim((string) ($post["phone"] ?? "")),
+            joinDate: trim((string) ($post["join_date"] ?? "")),
         );
     }
 }

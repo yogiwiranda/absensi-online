@@ -41,6 +41,7 @@ if ($leaveItems !== []) {
 $masterItems = [];
 $masterMap = [
     ["href" => "/employees", "icon" => "users", "label" => "Karyawan", "perm" => "employee.view"],
+    ["href" => "/divisions", "icon" => "building", "label" => "Divisi", "perm" => "employee.manage"],
     ["href" => "/wages", "icon" => "wallet", "label" => "Upah Harian", "perm" => "wage.manage"],
     ["href" => "/payroll", "icon" => "receipt", "label" => "Penggajian", "perm" => "payroll.generate"],
     ["href" => "/reports", "icon" => "chart", "label" => "Laporan", "perm" => "report.view"],
@@ -88,7 +89,9 @@ if ($adminItems !== []) {
             <p class="truncate text-base font-bold leading-tight text-slate-900"><?= e($pageTitle ?? APP_SHORT) ?></p>
             <p class="truncate text-[11px] font-medium uppercase tracking-wide text-slate-400"><?= e(APP_NAME) ?></p>
         </div>
-        <a class="icon-btn" href="/docs/" target="_blank" rel="noopener" aria-label="Dokumentasi API" title="Dokumentasi API"><?= absIcon("book") ?></a>
+        <?php if ($headerUser !== null && $headerUser->isSuperadmin()): ?>
+            <a class="icon-btn" href="/docs/" target="_blank" rel="noopener" aria-label="Dokumentasi API" title="Dokumentasi API"><?= absIcon("book") ?></a>
+        <?php endif; ?>
         <a class="grid h-10 w-10 place-items-center rounded-full bg-teal-600 text-sm font-bold text-white" href="/profile" aria-label="Profil"><?= e(strtoupper(substr($headerUser?->name ?? "?", 0, 1))) ?></a>
     </header>
 

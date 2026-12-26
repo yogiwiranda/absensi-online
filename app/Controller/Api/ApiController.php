@@ -127,6 +127,8 @@ abstract class ApiController
         return [
             "id" => $employee->id,
             "user_id" => $employee->userId,
+            "division_id" => $employee->divisionId,
+            "division_name" => $employee->divisionName,
             "nip" => $employee->nip,
             "name" => $employee->name,
             "category" => $employee->category,

@@ -37,7 +37,7 @@ $canManage = (new PermissionService())->userHas($user, "employee.manage");
                 <div class="flex items-start justify-between gap-2">
                     <div class="min-w-0">
                         <p class="truncate text-sm font-bold text-slate-900"><?= e($employee->name) ?></p>
-                        <p class="text-xs text-slate-500"><?= e($employee->nip ?? "Tanpa NIP") ?><?= $employee->position ? " · " . e($employee->position) : "" ?></p>
+                        <p class="text-xs text-slate-500"><?= e($employee->nip ?? "Tanpa NIP") ?><?= $employee->divisionName ? " · " . e($employee->divisionName) : "" ?><?= $employee->position ? " · " . e($employee->position) : "" ?></p>
                     </div>
                     <div class="flex shrink-0 flex-col items-end gap-1">
                         <span class="badge badge-blue"><?= e(Employee::categoryLabel($employee->category)) ?></span>

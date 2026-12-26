@@ -10,6 +10,7 @@ use Programmerkeren\AbsensiOnline\Config\Database;
 use Programmerkeren\AbsensiOnline\Exception\ValidationException;
 use Programmerkeren\AbsensiOnline\Model\UserCreateRequest;
 use Programmerkeren\AbsensiOnline\Repository\UserRepository;
+use Programmerkeren\AbsensiOnline\Service\DivisionService;
 use Programmerkeren\AbsensiOnline\Service\SessionService;
 use Programmerkeren\AbsensiOnline\Service\UserService;
 
@@ -29,11 +30,13 @@ class UserController
 
     public function create(): void
     {
+        $pdo = Database::getConnection(Database::defaultEnv());
         $user = (new SessionService())->current();
 
         View::render("User/form", [
             "pageTitle" => "Tambah Pengguna",
             "user" => $user,
+            "divisions" => (new DivisionService($pdo))->findAll(true),
         ]);
     }
 
@@ -41,7 +44,7 @@ class UserController
     {
         try {
             $created = (new UserService())->createByAdmin(UserCreateRequest::fromPost($_POST));
-            Flasher::flash("Pengguna " . $created->name . " berhasil ditambahkan.", "success");
+            Flasher::flash("Pengguna " . $created->name . " beserta data karyawannya berhasil ditambahkan.", "success");
             View::redirect("/users");
         } catch (ValidationException $exception) {
             Flasher::flash($exception->getMessage(), "danger");

@@ -9,6 +9,7 @@ class Employee
     public function __construct(
         public int $id,
         public ?int $userId,
+        public ?int $divisionId,
         public ?string $nip,
         public string $name,
         public string $category,
@@ -22,6 +23,7 @@ class Employee
         public ?string $createdAt = null,
         public ?string $updatedAt = null,
         public ?string $userEmail = null,
+        public ?string $divisionName = null,
     ) {
     }
 
@@ -30,6 +32,7 @@ class Employee
         return new self(
             id: (int) $row["id"],
             userId: $row["user_id"] === null ? null : (int) $row["user_id"],
+            divisionId: ($row["division_id"] ?? null) === null ? null : (int) $row["division_id"],
             nip: $row["nip"] ?? null,
             name: $row["name"],
             category: $row["category"],
@@ -43,6 +46,7 @@ class Employee
             createdAt: $row["created_at"] ?? null,
             updatedAt: $row["updated_at"] ?? null,
             userEmail: $row["user_email"] ?? null,
+            divisionName: $row["division_name"] ?? null,
         );
     }
 

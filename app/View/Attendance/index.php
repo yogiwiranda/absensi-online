@@ -46,31 +46,27 @@ $pageConfig = [
         <div class="relative overflow-hidden rounded-2xl bg-slate-900" style="aspect-ratio: 4 / 3;">
             <video id="faceVideo" class="hidden h-full w-full object-cover" playsinline muted></video>
             <div id="facePlaceholder" class="absolute inset-0 grid place-items-center p-4 text-center text-xs text-slate-300">
-                Aktifkan kamera lalu posisikan wajah di tengah bingkai. Alternatif: unggah foto wajah.
+                Menyiapkan kamera... Anda juga dapat mengunggah foto wajah.
             </div>
             <div class="pointer-events-none absolute inset-0 grid place-items-center">
                 <div class="h-[62%] w-[46%] rounded-[50%] border-2 border-dashed border-teal-300/70"></div>
             </div>
         </div>
 
-        <div class="flex gap-2">
-            <button type="button" id="btnCamera" class="btn btn-secondary flex-1"><?= absIcon("camera", "h-4 w-4") ?> Aktifkan Kamera</button>
-            <label class="btn btn-secondary flex-1 cursor-pointer">
-                <?= absIcon("user", "h-4 w-4") ?> Unggah Foto
-                <input id="photoInput" name="photo" type="file" accept="image/*" capture="user" class="hidden">
-            </label>
-        </div>
-        <p id="photoName" class="text-xs text-slate-500">Belum ada foto. Foto dipakai sebagai bukti &amp; sumber data wajah.</p>
+        <label class="btn btn-secondary btn-block cursor-pointer">
+            <?= absIcon("user", "h-4 w-4") ?> Unggah Foto (opsional)
+            <input id="photoInput" name="photo" type="file" accept="image/*" capture="user" class="hidden">
+        </label>
+        <p id="photoName" class="text-xs text-slate-500">Kamera disiapkan otomatis. Foto diambil saat Anda menekan <?= e($submitLabel) ?>.</p>
         <input type="hidden" name="descriptor" id="descriptorField" value="">
     </section>
 
     <section class="card space-y-3">
         <div class="flex items-center justify-between">
             <h3 class="card-title">Lokasi Anda</h3>
-            <span id="geoState" class="badge badge-gray">Belum diambil</span>
+            <span id="geoState" class="badge badge-gray">Otomatis saat absen</span>
         </div>
-        <p class="text-xs text-slate-500">Radius kantor: <?= e((string) $settings["radius_m"]) ?> m dari titik kantor. Aktifkan GPS untuk mengambil koordinat.</p>
-        <button type="button" id="btnLocation" class="btn btn-secondary btn-block"><?= absIcon("map", "h-4 w-4") ?> Ambil Lokasi</button>
+        <p class="text-xs text-slate-500">Radius kantor: <?= e((string) $settings["radius_m"]) ?> m dari titik kantor. Lokasi diambil otomatis saat Anda menekan <?= e($submitLabel) ?>.</p>
         <p id="geoText" class="text-xs text-slate-500">Koordinat belum tersedia.</p>
         <input type="hidden" name="lat" id="latField" value="">
         <input type="hidden" name="lng" id="lngField" value="">
@@ -90,33 +86,44 @@ $pageConfig = [
     </section>
 
     <button type="submit" id="submitBtn" class="btn btn-primary btn-block"><?= absIcon("check", "h-4 w-4") ?> <?= e($submitLabel) ?></button>
+    <p class="text-center text-xs text-slate-500">Satu ketukan: kamera mengambil foto dan lokasi diambil otomatis.</p>
 </form>
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
+    "use strict";
+
     var config = window.__PAGE__ || {};
     var form = document.getElementById("attendanceForm");
     var video = document.getElementById("faceVideo");
     var placeholder = document.getElementById("facePlaceholder");
-    var btnCamera = document.getElementById("btnCamera");
     var photoInput = document.getElementById("photoInput");
     var photoName = document.getElementById("photoName");
     var descriptorField = document.getElementById("descriptorField");
     var faceState = document.getElementById("faceState");
-    var btnLocation = document.getElementById("btnLocation");
     var geoState = document.getElementById("geoState");
     var geoText = document.getElementById("geoText");
     var latField = document.getElementById("latField");
     var lngField = document.getElementById("lngField");
     var manualLat = document.getElementById("manualLat");
     var manualLng = document.getElementById("manualLng");
+    var submitBtn = document.getElementById("submitBtn");
+    var originalSubmitHtml = submitBtn.innerHTML;
     var stream = null;
+    var cameraPromise = null;
+    var cameraError = null;
     var descriptorReady = false;
-    var submitting = false;
+    var descriptorPromise = null;
+    var uploadError = null;
+    var processing = false;
 
     function setBadge(el, text, cls) {
         el.textContent = text;
         el.className = "badge " + cls;
+    }
+
+    function delay(ms) {
+        return new Promise(function (resolve) { window.setTimeout(resolve, ms); });
     }
 
     function haversine(lat1, lng1, lat2, lng2) {
@@ -134,7 +141,7 @@ document.addEventListener("DOMContentLoaded", function () {
         lngField.value = lng;
         var distance = haversine(parseFloat(lat), parseFloat(lng), config.office_lat, config.office_lng);
         geoText.textContent = "Koordinat: " + parseFloat(lat).toFixed(6) + ", " + parseFloat(lng).toFixed(6) +
-            " · jarak ± " + Math.round(distance) + " m dari kantor";
+            " - jarak " + Math.round(distance) + " m dari kantor";
         if (distance <= config.radius_m) {
             setBadge(geoState, "Dalam radius", "badge-green");
         } else {
@@ -142,123 +149,242 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
+    function waitForVideo(timeoutMs) {
+        return new Promise(function (resolve) {
+            if (video.videoWidth > 0 && video.readyState >= 2) {
+                resolve(true);
+                return;
+            }
+            var settled = false;
+            function finish(ok) {
+                if (settled) return;
+                settled = true;
+                video.removeEventListener("loadeddata", onReady);
+                video.removeEventListener("canplay", onReady);
+                resolve(ok);
+            }
+            function onReady() {
+                if (video.videoWidth > 0 && video.readyState >= 2) finish(true);
+            }
+            video.addEventListener("loadeddata", onReady);
+            video.addEventListener("canplay", onReady);
+            window.setTimeout(function () {
+                finish(video.videoWidth > 0 && video.readyState >= 2);
+            }, timeoutMs);
+        });
+    }
+
     function computeDescriptorFromFile(file) {
         return window.FaceEngine.descriptorFromFile(file).then(function (values) {
             descriptorField.value = JSON.stringify(values);
             descriptorReady = true;
+            uploadError = null;
             setBadge(faceState, "Wajah siap", "badge-green");
             return values;
         });
     }
 
-    btnCamera.addEventListener("click", function () {
+    function startCamera() {
         if (!window.FaceEngine) {
+            cameraError = new Error("Library verifikasi wajah belum termuat.");
             setBadge(faceState, "Library belum siap", "badge-red");
+            placeholder.textContent = "Gunakan tombol Unggah Foto untuk memilih foto wajah.";
             return;
         }
-        window.FaceEngine.requestCamera(video).then(function (mediaStream) {
+        placeholder.textContent = "Menyiapkan kamera...";
+        setBadge(faceState, "Menyiapkan kamera", "badge-blue");
+        cameraPromise = window.FaceEngine.requestCamera(video).then(function (mediaStream) {
             stream = mediaStream;
+            cameraError = null;
             video.classList.remove("hidden");
             placeholder.classList.add("hidden");
-            setBadge(faceState, "Kamera aktif", "badge-blue");
+            setBadge(faceState, "Kamera aktif", "badge-green");
+            if (!descriptorReady) {
+                photoName.textContent = "Kamera aktif. Foto & lokasi diambil otomatis saat Anda menekan tombol.";
+            }
+            return mediaStream;
         }).catch(function (err) {
+            cameraError = err;
+            stream = null;
+            video.classList.add("hidden");
+            placeholder.classList.remove("hidden");
+            placeholder.textContent = "Kamera tidak dapat diakses. Gunakan tombol Unggah Foto untuk memilih foto wajah.";
             setBadge(faceState, "Kamera gagal", "badge-red");
             photoName.textContent = err.message;
+            return null;
         });
-    });
+    }
 
     photoInput.addEventListener("change", function () {
         var file = photoInput.files && photoInput.files[0];
-        if (!file) return;
         descriptorReady = false;
-        photoName.textContent = "Foto dipilih: " + file.name + " — menghitung data wajah…";
-        computeDescriptorFromFile(file).then(function () {
-            photoName.textContent = "Foto siap: " + file.name;
+        descriptorField.value = "";
+        uploadError = null;
+        descriptorPromise = null;
+        if (!file) {
+            return;
+        }
+        setBadge(faceState, "Menghitung wajah", "badge-blue");
+        photoName.textContent = "Foto dipilih: " + file.name + " - menghitung data wajah...";
+        descriptorPromise = computeDescriptorFromFile(file).then(function () {
+            if (descriptorReady) {
+                photoName.textContent = "Foto siap: " + file.name + " (dipakai untuk absensi).";
+            }
         }).catch(function (err) {
+            descriptorReady = false;
+            descriptorPromise = null;
+            uploadError = err;
             setBadge(faceState, "Wajah gagal", "badge-red");
             photoName.textContent = err.message;
         });
-    });
-
-    btnLocation.addEventListener("click", function () {
-        if (!navigator.geolocation) {
-            setBadge(geoState, "GPS tidak tersedia", "badge-red");
-            geoText.textContent = "Browser tidak mendukung geolocation. Isi koordinat manual.";
-            return;
-        }
-        setBadge(geoState, "Mengambil…", "badge-blue");
-        navigator.geolocation.getCurrentPosition(function (pos) {
-            updateGeoDisplay(pos.coords.latitude, pos.coords.longitude);
-        }, function (err) {
-            setBadge(geoState, "GPS gagal", "badge-red");
-            geoText.textContent = "Gagal mengambil lokasi (" + err.message + "). Pastikan izin lokasi aktif dan koneksi HTTPS/localhost.";
-        }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
     });
 
     [manualLat, manualLng].forEach(function (input) {
         input.addEventListener("input", function () {
             var a = manualLat.value.trim();
             var b = manualLng.value.trim();
-            if (a !== "" && b !== "" && !isNaN(parseFloat(a)) && !isNaN(parseFloat(b))) {
-                updateGeoDisplay(a, b);
+            if (a !== "" && b !== "" && isFinite(parseFloat(a)) && isFinite(parseFloat(b))) {
+                updateGeoDisplay(parseFloat(a), parseFloat(b));
+            } else {
+                latField.value = "";
+                lngField.value = "";
             }
         });
     });
 
-    async function prepareDescriptor() {
-        if (descriptorReady && descriptorField.value) return true;
-
-        if (video && !video.classList.contains("hidden") && video.videoWidth > 0) {
-            var file = await window.FaceEngine.captureFrameToFile(video, "absensi.jpg");
-            window.FaceEngine.setFileInput(photoInput, file);
-            photoName.textContent = "Foto diambil dari kamera.";
-            await computeDescriptorFromFile(file);
-            return true;
+    function prepareDescriptor() {
+        if (descriptorReady && descriptorField.value) {
+            return Promise.resolve(true);
         }
 
-        var selected = photoInput.files && photoInput.files[0];
-        if (selected) {
-            await computeDescriptorFromFile(selected);
-            return true;
+        var waitUpload = descriptorPromise ? descriptorPromise.then(function () { return true; }) : Promise.resolve(false);
+        return waitUpload.then(function () {
+            if (descriptorReady && descriptorField.value) return true;
+            if (uploadError) {
+                throw new Error(uploadError.message + " Gunakan foto lain atau kamera.");
+            }
+
+            var selected = photoInput.files && photoInput.files[0];
+            if (selected) {
+                setBadge(faceState, "Menghitung wajah", "badge-blue");
+                return computeDescriptorFromFile(selected).then(function () {
+                    photoName.textContent = "Foto siap: " + selected.name + " (dipakai untuk absensi).";
+                    return true;
+                }).catch(function (err) {
+                    throw new Error(err.message + " Gunakan foto lain atau kamera.");
+                });
+            }
+
+            var waitCamera = cameraPromise && !stream && !cameraError ? Promise.race([cameraPromise, delay(4000)]) : Promise.resolve(null);
+            return waitCamera.then(function () {
+                if (!stream || !window.FaceEngine) {
+                    if (cameraError) {
+                        throw new Error(cameraError.message + " Gunakan tombol Unggah Foto.");
+                    }
+                    throw new Error("Kamera belum siap dan belum ada foto. Tunggu kamera aktif atau unggah foto wajah.");
+                }
+                setBadge(faceState, "Mengambil foto", "badge-blue");
+                return waitForVideo(3000).then(function (ready) {
+                    if (!ready) {
+                        throw new Error("Kamera belum menampilkan gambar. Tunggu sebentar lalu coba lagi.");
+                    }
+                    return window.FaceEngine.captureFrameToFile(video, "absensi.jpg");
+                }).then(function (file) {
+                    window.FaceEngine.setFileInput(photoInput, file, true);
+                    photoName.textContent = "Foto diambil dari kamera - menghitung data wajah...";
+                    return computeDescriptorFromFile(file).then(function () {
+                        photoName.textContent = "Foto diambil dari kamera dan siap dikirim.";
+                        return true;
+                    });
+                });
+            });
+        });
+    }
+
+    function geoErrorMessage(err) {
+        if (err && err.code === 1) {
+            return "Izin lokasi ditolak. Aktifkan izin lokasi di browser atau isi koordinat manual (opsi dev).";
+        }
+        if (err && err.code === 2) {
+            return "Lokasi tidak tersedia. Pastikan GPS aktif atau isi koordinat manual (opsi dev).";
+        }
+        if (err && err.code === 3) {
+            return "Waktu mengambil lokasi habis. Coba lagi atau isi koordinat manual (opsi dev).";
+        }
+        return "Gagal mengambil lokasi. Pastikan izin lokasi aktif dan akses HTTPS/localhost.";
+    }
+
+    function acquireLocation() {
+        var manualA = manualLat.value.trim();
+        var manualB = manualLng.value.trim();
+        if (manualA !== "" && manualB !== "") {
+            var parsedLat = parseFloat(manualA);
+            var parsedLng = parseFloat(manualB);
+            if (!isFinite(parsedLat) || !isFinite(parsedLng)) {
+                return Promise.reject(new Error("Koordinat manual tidak valid."));
+            }
+            updateGeoDisplay(parsedLat, parsedLng);
+            return Promise.resolve();
         }
 
-        return false;
+        if (!navigator.geolocation) {
+            setBadge(geoState, "GPS tidak tersedia", "badge-red");
+            geoText.textContent = "Browser tidak mendukung geolocation. Isi koordinat manual (opsi dev).";
+            return Promise.reject(new Error("Browser tidak mendukung geolocation. Isi koordinat manual (opsi dev)."));
+        }
+
+        setBadge(geoState, "Mengambil lokasi", "badge-blue");
+        geoText.textContent = "Meminta izin dan mengambil lokasi...";
+        return new Promise(function (resolve, reject) {
+            navigator.geolocation.getCurrentPosition(function (pos) {
+                updateGeoDisplay(pos.coords.latitude, pos.coords.longitude);
+                resolve();
+            }, function (err) {
+                var message = geoErrorMessage(err);
+                setBadge(geoState, "GPS gagal", "badge-red");
+                geoText.textContent = message;
+                reject(new Error(message));
+            }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+        });
     }
 
     form.addEventListener("submit", function (event) {
-        if (submitting) return;
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (processing) return;
+
+        processing = true;
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Memproses...";
 
         (async function () {
             try {
                 if (!window.FaceEngine) {
-                    window.absToast("Library verifikasi wajah belum termuat.", "danger");
-                    return;
+                    throw new Error("Library verifikasi wajah belum termuat.");
                 }
-                if (!latField.value || !lngField.value) {
-                    window.absToast("Ambil lokasi terlebih dahulu (atau isi koordinat manual).", "warning");
-                    return;
-                }
-                setBadge(faceState, "Memproses…", "badge-blue");
+                setBadge(faceState, "Menyiapkan wajah", "badge-blue");
                 var ok = await prepareDescriptor();
                 if (!ok) {
-                    setBadge(faceState, "Wajah belum siap", "badge-red");
-                    window.absToast("Aktifkan kamera atau unggah foto wajah terlebih dahulu.", "warning");
-                    return;
+                    throw new Error("Wajah belum siap. Tunggu kamera aktif atau unggah foto wajah.");
                 }
+                await acquireLocation();
                 if (stream) window.FaceEngine.stopCamera(stream);
-                submitting = true;
-                var submitBtn = document.getElementById("submitBtn");
-                submitBtn.disabled = true;
-                submitBtn.textContent = "Memproses…";
+                submitBtn.textContent = "Mengirim...";
                 form.submit();
             } catch (err) {
-                setBadge(faceState, "Wajah gagal", "badge-red");
-                window.absToast(err.message || "Verifikasi wajah gagal.", "danger");
+                processing = false;
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalSubmitHtml;
+                window.absToast(err.message || "Absensi gagal diproses.", "danger");
             }
         })();
     });
+
+    window.addEventListener("pagehide", function () {
+        if (stream && window.FaceEngine) window.FaceEngine.stopCamera(stream);
+    });
+
+    startCamera();
 });
 </script>
 <?php elseif ($action === null): ?>
