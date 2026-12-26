@@ -8,21 +8,95 @@ use Programmerkeren\AbsensiOnline\Exception\ValidationException;
 use Programmerkeren\AbsensiOnline\Model\UserCreateRequest;
 use Programmerkeren\AbsensiOnline\Model\UserRegisterRequest;
 use Programmerkeren\AbsensiOnline\Repository\UserRepository;
+use Programmerkeren\AbsensiOnline\Service\EmployeeService;
 use Programmerkeren\AbsensiOnline\Service\UserService;
 
 final class UserServiceTest extends TestCase
 {
     private UserService $service;
+    private int $nipSequence = 0;
+    private string $divisionId;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->service = new UserService(self::$pdo);
+        $this->divisionId = (string) $this->defaultDivisionId();
     }
 
-    public function testRegisterCreatesInactiveUserWithHashedPassword(): void
+    private function nextNip(string $prefix = "EMP"): string
     {
-        $user = $this->service->register(new UserRegisterRequest("Budi Baru", "budi.baru@local.test", "rahasia123"));
+        $this->nipSequence++;
+
+        return $prefix . str_pad((string) $this->nipSequence, 4, "0", STR_PAD_LEFT);
+    }
+
+    /** @param array<string,mixed> $overrides */
+    private function registerRequest(string $name, string $email, string $password = "rahasia123", array $overrides = []): UserRegisterRequest
+    {
+        $fields = array_merge([
+            "nip" => $this->nextNip(),
+            "category" => "harian",
+            "divisionId" => $this->divisionId,
+            "position" => "Operator",
+            "phone" => "08123456789",
+            "joinDate" => "2026-01-01",
+        ], $overrides);
+
+        return new UserRegisterRequest(
+            $name,
+            $email,
+            $password,
+            (string) $fields["nip"],
+            (string) $fields["category"],
+            (string) $fields["divisionId"],
+            (string) $fields["position"],
+            (string) $fields["phone"],
+            (string) $fields["joinDate"]
+        );
+    }
+
+    /** @param array<string,mixed> $overrides */
+    private function adminRequest(
+        string $name,
+        string $email,
+        string $password = "rahasia123",
+        string $role = "user",
+        bool $active = true,
+        array $overrides = []
+    ): UserCreateRequest {
+        $fields = array_merge([
+            "nip" => $this->nextNip(),
+            "category" => "harian",
+            "divisionId" => $this->divisionId,
+            "position" => "Staf",
+            "phone" => "08123456789",
+            "joinDate" => "2026-01-01",
+        ], $overrides);
+
+        return new UserCreateRequest(
+            $name,
+            $email,
+            $password,
+            $role,
+            $active,
+            (string) $fields["nip"],
+            (string) $fields["category"],
+            (string) $fields["divisionId"],
+            (string) $fields["position"],
+            (string) $fields["phone"],
+            (string) $fields["joinDate"]
+        );
+    }
+
+    public function testRegisterCreatesInactiveUserAndEmployeeWithHashedPassword(): void
+    {
+        $user = $this->service->register($this->registerRequest(
+            "Budi Baru",
+            "budi.baru@local.test",
+            "rahasia123",
+            ["nip" => "Budi001"]
+        ));
 
         $this->assertSame("Budi Baru", $user->name);
         $this->assertSame("budi.baru@local.test", $user->email);
@@ -30,6 +104,14 @@ final class UserServiceTest extends TestCase
         $this->assertFalse($user->isActive);
         $this->assertNotSame("rahasia123", $user->password);
         $this->assertTrue(password_verify("rahasia123", $user->password));
+
+        $employee = (new EmployeeService(self::$pdo))->findByUserId($user->id);
+        $this->assertNotNull($employee);
+        $this->assertSame("Budi Baru", $employee->name);
+        $this->assertSame("Budi001", $employee->nip);
+        $this->assertSame("harian", $employee->category);
+        $this->assertSame((int) $this->divisionId, $employee->divisionId);
+        $this->assertFalse($employee->isActive);
 
         try {
             $this->service->login("budi.baru@local.test", "rahasia123");
@@ -42,26 +124,72 @@ final class UserServiceTest extends TestCase
     public function testRegisterValidation(): void
     {
         $cases = [
-            "nama kosong" => [["  ", "a@local.test", "rahasia123"], "/nama/i"],
-            "email kosong" => [["Budi", " ", "rahasia123"], "/email/i"],
-            "email invalid" => [["Budi", "bukan-email", "rahasia123"], "/email/i"],
-            "password pendek" => [["Budi", "b@local.test", "12345"], "/6 karakter/i"],
-            "email sudah dipakai" => [["Budi", "admin@local.com", "rahasia123"], "/sudah terdaftar/i"],
+            "nama kosong" => ["  ", "a@local.test", "rahasia123", [], "/nama/i"],
+            "email kosong" => ["Budi", " ", "rahasia123", [], "/email/i"],
+            "email invalid" => ["Budi", "bukan-email", "rahasia123", [], "/email/i"],
+            "password pendek" => ["Budi", "b@local.test", "12345", [], "/6 karakter/i"],
+            "email sudah dipakai" => ["Budi", "admin@local.com", "rahasia123", [], "/sudah terdaftar/i"],
+            "nip kosong" => ["Budi", "b@local.test", "rahasia123", ["nip" => "  "], "/NIP wajib/i"],
+            "kategori invalid" => ["Budi", "b@local.test", "rahasia123", ["category" => "magang"], "/Kategori/i"],
+            "divisi kosong" => ["Budi", "b@local.test", "rahasia123", ["divisionId" => " "], "/Divisi wajib/i"],
+            "divisi tidak ada" => ["Budi", "b@local.test", "rahasia123", ["divisionId" => "999999"], "/Divisi tidak ditemukan/i"],
+            "tanggal invalid" => ["Budi", "b@local.test", "rahasia123", ["joinDate" => "2026-02-30"], "/Tanggal bergabung/i"],
         ];
 
         foreach ($cases as $label => $case) {
             try {
-                $this->service->register(new UserRegisterRequest($case[0][0], $case[0][1], $case[0][2]));
+                $this->service->register($this->registerRequest($case[0], $case[1], $case[2], $case[3]));
                 $this->fail("Kasus '$label' seharusnya ditolak");
             } catch (ValidationException $exception) {
-                $this->assertMatchesRegularExpression($case[1], $exception->getMessage(), "Kasus: $label");
+                $this->assertMatchesRegularExpression($case[4], $exception->getMessage(), "Kasus: $label");
             }
         }
     }
 
+    public function testRegisterRollsBackUserWhenEmployeeInvalid(): void
+    {
+        $this->createEmployee(["name" => "Pemilik NIP", "nip" => "DUP001"]);
+
+        try {
+            $this->service->register($this->registerRequest(
+                "Gagal Simpan",
+                "gagal.register@local.test",
+                "rahasia123",
+                ["nip" => "DUP001"]
+            ));
+            $this->fail("NIP duplikat seharusnya menolak registrasi");
+        } catch (ValidationException $exception) {
+            $this->assertMatchesRegularExpression('/NIP sudah digunakan/i', $exception->getMessage());
+        }
+
+        $this->assertNull((new UserRepository(self::$pdo))->findByEmail("gagal.register@local.test"));
+    }
+
+    public function testRegisterRejectsInactiveDivision(): void
+    {
+        $division = (new \Programmerkeren\AbsensiOnline\Service\DivisionService(self::$pdo))->create([
+            "name" => "Divisi Nonaktif",
+            "is_active" => false,
+        ]);
+
+        try {
+            $this->service->register($this->registerRequest(
+                "Divisi Nonaktif",
+                "divisi.nonaktif@local.test",
+                "rahasia123",
+                ["divisionId" => (string) $division->id]
+            ));
+            $this->fail("Divisi nonaktif seharusnya tidak dapat dipakai untuk penugasan baru");
+        } catch (ValidationException $exception) {
+            $this->assertMatchesRegularExpression('/tidak aktif/i', $exception->getMessage());
+        }
+
+        $this->assertNull((new UserRepository(self::$pdo))->findByEmail("divisi.nonaktif@local.test"));
+    }
+
     public function testLoginSuccessAndFailure(): void
     {
-        $created = $this->service->createByAdmin(new UserCreateRequest("Login User", "login.user@local.test", "secret123", "user", true));
+        $created = $this->service->createByAdmin($this->adminRequest("Login User", "login.user@local.test", "secret123"));
 
         $user = $this->service->login("  login.user@local.test  ", "secret123");
         $this->assertSame($created->id, $user->id);
@@ -81,36 +209,81 @@ final class UserServiceTest extends TestCase
         }
     }
 
-    public function testCreateByAdminValidationAndActiveLogin(): void
+    public function testCreateByAdminCreatesActiveUserAndEmployee(): void
     {
-        $admin = $this->service->createByAdmin(new UserCreateRequest("Admin Baru", "admin.baru@local.test", "rahasia123", "admin", true));
+        $admin = $this->service->createByAdmin($this->adminRequest(
+            "Admin Baru",
+            "admin.baru@local.test",
+            "rahasia123",
+            "admin",
+            true,
+            ["nip" => "ADM001", "position" => "Supervisor", "phone" => "0811", "joinDate" => "2026-02-01"]
+        ));
         $this->assertSame("admin", $admin->role);
         $this->assertTrue($admin->isActive);
         $this->assertSame($admin->id, $this->service->login("admin.baru@local.test", "rahasia123")->id);
 
-        $inactive = $this->service->createByAdmin(new UserCreateRequest("Belum Aktif", "belum.aktif@local.test", "rahasia123"));
-        $this->assertFalse($inactive->isActive);
+        $employee = (new EmployeeService(self::$pdo))->findByUserId($admin->id);
+        $this->assertNotNull($employee);
+        $this->assertSame("Admin Baru", $employee->name);
+        $this->assertSame("ADM001", $employee->nip);
+        $this->assertSame("harian", $employee->category);
+        $this->assertSame("Supervisor", $employee->position);
+        $this->assertSame("0811", $employee->phone);
+        $this->assertSame("2026-02-01", $employee->joinDate);
+        $this->assertTrue($employee->isActive);
 
+        $inactive = $this->service->createByAdmin($this->adminRequest(
+            "Belum Aktif",
+            "belum.aktif@local.test",
+            "rahasia123",
+            "user",
+            false
+        ));
+        $this->assertFalse($inactive->isActive);
+        $this->assertFalse((new EmployeeService(self::$pdo))->findByUserId($inactive->id)?->isActive);
+    }
+
+    public function testCreateByAdminValidationAndRollback(): void
+    {
         $cases = [
-            [[" ", "x@local.test", "rahasia123", "user"], "/nama/i"],
-            [["Nama", "x@local.test", "123", "user"], "/6 karakter/i"],
-            [["Nama", "x@local.test", "rahasia123", "raja"], "/role/i"],
-            [["Nama", "admin@local.com", "rahasia123", "user"], "/sudah terdaftar/i"],
+            "nama kosong" => [" ", "x@local.test", "rahasia123", "user", "/nama/i", []],
+            "password pendek" => ["Nama", "x@local.test", "123", "user", "/6 karakter/i", []],
+            "role invalid" => ["Nama", "x@local.test", "rahasia123", "raja", "/role/i", []],
+            "email terdaftar" => ["Nama", "admin@local.com", "rahasia123", "user", "/sudah terdaftar/i", []],
+            "nip kosong" => ["Nama", "x@local.test", "rahasia123", "user", "/NIP wajib/i", ["nip" => ""]],
+            "divisi kosong" => ["Nama", "x@local.test", "rahasia123", "user", "/Divisi wajib/i", ["divisionId" => ""]],
         ];
 
-        foreach ($cases as $case) {
+        foreach ($cases as $label => [$name, $email, $password, $role, $pattern, $overrides]) {
             try {
-                $this->service->createByAdmin(new UserCreateRequest($case[0][0], $case[0][1], $case[0][2], $case[0][3]));
-                $this->fail("Create user invalid seharusnya ditolak");
+                $this->service->createByAdmin($this->adminRequest($name, $email, $password, $role, true, $overrides));
+                $this->fail("Kasus '$label' seharusnya ditolak");
             } catch (ValidationException $exception) {
-                $this->assertMatchesRegularExpression($case[1], $exception->getMessage());
+                $this->assertMatchesRegularExpression($pattern, $exception->getMessage(), "Kasus: $label");
             }
         }
+
+        $this->createEmployee(["name" => "Pemilik NIP Admin", "nip" => "DUPADM"]);
+        try {
+            $this->service->createByAdmin($this->adminRequest(
+                "Gagal Admin",
+                "gagal.admin@local.test",
+                "rahasia123",
+                "admin",
+                true,
+                ["nip" => "DUPADM"]
+            ));
+            $this->fail("NIP duplikat seharusnya menolak pembuatan pengguna");
+        } catch (ValidationException $exception) {
+            $this->assertMatchesRegularExpression('/NIP sudah digunakan/i', $exception->getMessage());
+        }
+        $this->assertNull((new UserRepository(self::$pdo))->findByEmail("gagal.admin@local.test"));
     }
 
     public function testChangePasswordFlow(): void
     {
-        $user = $this->service->createByAdmin(new UserCreateRequest("Ganti Sandi", "sandi@local.test", "lama123", "user", true));
+        $user = $this->service->createByAdmin($this->adminRequest("Ganti Sandi", "sandi@local.test", "lama123"));
 
         try {
             $this->service->changePassword($user->id, "salah", "baru123");
@@ -135,8 +308,8 @@ final class UserServiceTest extends TestCase
 
     public function testChangeProfile(): void
     {
-        $other = $this->service->createByAdmin(new UserCreateRequest("Lain", "lain@local.test", "rahasia123", "user", true));
-        $user = $this->service->createByAdmin(new UserCreateRequest("Profil Awal", "profil@local.test", "rahasia123", "user", true));
+        $other = $this->service->createByAdmin($this->adminRequest("Lain", "lain@local.test"));
+        $user = $this->service->createByAdmin($this->adminRequest("Profil Awal", "profil@local.test"));
 
         $this->service->changeProfile($user->id, "  Profil Baru  ", "profil.baru@local.test");
         $updated = (new UserRepository(self::$pdo))->findById($user->id);
@@ -201,6 +374,13 @@ final class UserServiceTest extends TestCase
     {
         $actor = $this->adminUser();
         $user = $this->createUser("toggle@local.test", "user", true);
+        $employee = $this->createEmployee([
+            "name" => "Toggle Karyawan",
+            "nip" => "TGL001",
+            "user_id" => (string) $user->id,
+            "is_active" => true,
+        ]);
+        $employeeService = new EmployeeService(self::$pdo);
 
         try {
             $this->service->toggleActive($actor->id, $actor->id);
@@ -219,8 +399,10 @@ final class UserServiceTest extends TestCase
 
         $this->assertFalse($this->service->toggleActive($actor->id, $user->id));
         $this->assertFalse((new UserRepository(self::$pdo))->findById($user->id)?->isActive);
+        $this->assertFalse($employeeService->findById($employee->id)?->isActive);
         $this->assertTrue($this->service->toggleActive($actor->id, $user->id));
         $this->assertTrue((new UserRepository(self::$pdo))->findById($user->id)?->isActive);
+        $this->assertTrue($employeeService->findById($employee->id)?->isActive);
 
         self::$pdo->prepare("UPDATE users SET is_active = 0 WHERE id = ?")->execute([$otherSuperadmin->id]);
         $this->assertTrue($this->service->toggleActive($actor->id, $otherSuperadmin->id));

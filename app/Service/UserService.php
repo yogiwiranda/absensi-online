@@ -14,11 +14,13 @@ use Programmerkeren\AbsensiOnline\Repository\UserRepository;
 
 class UserService
 {
+    private PDO $pdo;
     private UserRepository $repository;
 
     public function __construct(?PDO $pdo = null)
     {
-        $this->repository = new UserRepository($pdo ?? Database::getConnection(Database::defaultEnv()));
+        $this->pdo = $pdo ?? Database::getConnection(Database::defaultEnv());
+        $this->repository = new UserRepository($this->pdo);
     }
 
     /** @return User[] */
@@ -55,13 +57,63 @@ class UserService
             throw new ValidationException("Email sudah terdaftar");
         }
 
-        return $this->repository->create(
+        return $this->createUserWithEmployee(
             $name,
             $email,
-            password_hash($request->password, PASSWORD_DEFAULT),
+            $request->password,
             "user",
-            false
+            false,
+            $request->nip,
+            $request->category,
+            $request->divisionId,
+            $request->position,
+            $request->phone,
+            $request->joinDate
         );
+    }
+
+    private function createUserWithEmployee(
+        string $name,
+        string $email,
+        string $password,
+        string $role,
+        bool $isActive,
+        string $nip,
+        string $category,
+        string $divisionId,
+        string $position,
+        string $phone,
+        string $joinDate
+    ): User {
+        $this->pdo->beginTransaction();
+        try {
+            $user = $this->repository->create(
+                $name,
+                $email,
+                password_hash($password, PASSWORD_DEFAULT),
+                $role,
+                $isActive
+            );
+            (new EmployeeService($this->pdo))->create([
+                "name" => $name,
+                "nip" => $nip,
+                "category" => $category,
+                "division_id" => $divisionId,
+                "position" => $position,
+                "phone" => $phone,
+                "join_date" => $joinDate,
+                "user_id" => (string) $user->id,
+                "is_active" => $isActive,
+            ]);
+            $this->pdo->commit();
+
+            return $user;
+        } catch (\Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
     }
 
     public function login(string $email, string $password): User
@@ -96,12 +148,18 @@ class UserService
             throw new ValidationException("Email sudah terdaftar");
         }
 
-        return $this->repository->create(
+        return $this->createUserWithEmployee(
             $name,
             $email,
-            password_hash($request->password, PASSWORD_DEFAULT),
+            $request->password,
             $request->role,
-            $request->isActive
+            $request->isActive,
+            $request->nip,
+            $request->category,
+            $request->divisionId,
+            $request->position,
+            $request->phone,
+            $request->joinDate
         );
     }
 
@@ -175,7 +233,18 @@ class UserService
             throw new ValidationException("Minimal harus ada 1 superadmin aktif");
         }
 
-        $this->repository->updateIsActive($userId, $newState);
+        $this->pdo->beginTransaction();
+        try {
+            $this->repository->updateIsActive($userId, $newState);
+            $this->pdo->prepare("UPDATE employees SET is_active = ? WHERE user_id = ?")
+                ->execute([$newState ? 1 : 0, $userId]);
+            $this->pdo->commit();
+        } catch (\Throwable $exception) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $exception;
+        }
 
         return $newState;
     }

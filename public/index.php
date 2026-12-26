@@ -16,6 +16,7 @@ try {
     seedMasterData($pdo);
     seedPermissions($pdo);
     seedAdminUser($pdo);
+    backfillEmployeesForUsers($pdo);
 } catch (\Throwable $exception) {
     Logging::get("app")->error("Boot self-heal gagal", ["message" => $exception->getMessage()]);
 }

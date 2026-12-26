@@ -12,6 +12,7 @@ use Programmerkeren\AbsensiOnline\Exception\ValidationException;
 use Programmerkeren\AbsensiOnline\Model\UserLoginRequest;
 use Programmerkeren\AbsensiOnline\Model\UserRegisterRequest;
 use Programmerkeren\AbsensiOnline\Service\AttendanceService;
+use Programmerkeren\AbsensiOnline\Service\DivisionService;
 use Programmerkeren\AbsensiOnline\Service\EmployeeService;
 use Programmerkeren\AbsensiOnline\Service\LoginThrottleService;
 use Programmerkeren\AbsensiOnline\Service\PermissionService;
@@ -108,9 +109,11 @@ class HomeController
             View::renderError(403, "Registrasi publik sedang dinonaktifkan. Hubungi admin.");
             return;
         }
+        $pdo = Database::getConnection(Database::defaultEnv());
         View::renderAuth("Home/register", [
             "pageTitle" => "Daftar",
-            "authHint" => "Buat akun baru (menunggu aktivasi admin)",
+            "authHint" => "Buat akun & data karyawan baru (menunggu aktivasi admin)",
+            "divisions" => (new DivisionService($pdo))->findAll(true),
         ]);
     }
 
@@ -124,7 +127,7 @@ class HomeController
         try {
             $user = (new UserService())->register(UserRegisterRequest::fromPost($_POST));
             Logging::get("auth")->info("Registrasi baru menunggu aktivasi", ["user_id" => $user->id]);
-            Flasher::flash("Akun berhasil didaftarkan dan menunggu aktivasi admin.", "success");
+            Flasher::flash("Pendaftaran berhasil. Akun dan data karyawan menunggu aktivasi admin.", "success");
         } catch (ValidationException $exception) {
             Flasher::flash($exception->getMessage(), "danger");
         }

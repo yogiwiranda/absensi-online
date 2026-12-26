@@ -6,7 +6,7 @@ Arsip deploy dibuat dengan:
 ```bash
 php scripts/build-deploy.php
 # default: Desktop/absensi-online-v<versi>-deploy.zip
-# opsi:    php scripts/build-deploy.php --out="D:\path\custom.zip" --version=1.0.0
+# opsi:    php scripts/build-deploy.php --out="D:\path\custom.zip" --version=1.1.0
 ```
 
 Arsip sudah berisi `vendor/` (prod-only, tanpa PHPUnit), `.htaccess` root + `public/.htaccess`,
@@ -23,7 +23,8 @@ seluruh folder **di root zip** (tanpa folder pembungkus), tanpa `.env`, tests, l
 
 Tabel **tidak perlu diimpor manual**. Saat domain pertama kali dibuka, `public/index.php`
 menjalankan self-heal: `migrateSchema()` (CREATE TABLE idempotent + ensureColumn),
-`seedMasterData()`, `seedPermissions()`, `seedAdminUser()`. Cukup isi `.env` dengan benar lalu buka domain.
+`seedMasterData()`, `seedPermissions()`, `seedAdminUser()`, dan `backfillEmployeesForUsers()`
+(membuat data karyawan untuk user lama yang belum tertaut, sekali saja). Cukup isi `.env` dengan benar lalu buka domain.
 
 ## 2. Upload & Ekstrak Zip
 
@@ -81,11 +82,16 @@ Semua pengaturan ada di menu **Pengaturan / Permissions** (`/permissions`) dan m
 - **Threshold verifikasi wajah**: `face_match_threshold` (default 0.6).
 - **Tarif lembur per jam**: `overtime_rate_per_hour` (default 0).
 - **Registrasi publik**: `allow_registration` (default nonaktif).
-- **Karyawan**: tambah karyawan + enrollment wajah (kamera atau unggah foto) di menu Karyawan.
+- **Divisi**: kelola master divisi di menu **Divisi** (default: Umum, Keuangan, Produksi, Logistik).
+  Divisi nonaktif tidak dapat dipilih untuk karyawan baru; divisi yang masih dipakai tidak dapat dihapus.
+- **Karyawan**: tambah karyawan (NIP dan divisi wajib) + enrollment wajah (kamera atau unggah foto) di menu Karyawan.
   Karyawan `harian` dihitung payroll; `tetap`/`kontrak` tetap bisa absensi & mengajukan cuti/lembur.
+- **Registrasi publik**: bila `allow_registration` diaktifkan, pendaftar mengisi akun + data karyawan (NIP, kategori, divisi)
+  sekaligus; akun & karyawan dibuat nonaktif dan diaktifkan admin lewat menu Pengguna. Aktivasi/nonaktivasi akun
+  otomatis menyinkronkan status karyawan tertaut. Tambah pengguna admin juga membuat data karyawan sekaligus.
 - **Upah harian**: atur upah global (`employee_id = NULL`) atau perorangan (mengalahkan global).
-- **Akun login karyawan**: tautkan user ke karyawan (`employees.user_id`) atau buat user role `user`
-  lalu tautkan; pembuatan akun admin ada di menu Pengguna.
+- **Akun login karyawan**: pembuatan akun baru otomatis membuat karyawan tertaut; untuk menautkan akun yang sudah ada
+  ke karyawan yang ada, gunakan kolom akun login di form Karyawan (`employees.user_id`).
 
 ## 6. Keamanan Wajib
 
@@ -99,7 +105,8 @@ Semua pengaturan ada di menu **Pengaturan / Permissions** (`/permissions`) dan m
 - `.env` tidak ikut zip dan dilindungi `.htaccess` root; jangan commit/unggah ke repo publik.
 - **API Client** (`/api-clients`): key `absk_...` hanya tampil sekali; simpan aman. API memakai header
   `X-API-Key`. Dokumentasi Swagger UI: `https://domain-anda.com/docs/` (spec dibaca dari `absensi-openapi.json`
-  lewat route `/openapi`; jangan hapus file tersebut).
+  lewat route `/openapi`; jangan hapus file tersebut). Tautan **API Docs** di ikon topbar dan dashboard hanya tampil
+  untuk superadmin; URL `/docs/` dapat dibuka langsung oleh siapa pun yang mengetahui alamatnya.
 
 ## 7. Backup & Restore
 

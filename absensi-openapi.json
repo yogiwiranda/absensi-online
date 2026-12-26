@@ -2,7 +2,7 @@
   "openapi": "3.1.2",
   "info": {
     "title": "Absensi Online API",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "license": {
       "name": "Proprietary",
       "identifier": "UNLICENSED"
@@ -113,7 +113,7 @@
         "operationId": "listEmployees",
         "tags": ["Karyawan"],
         "summary": "Daftar karyawan",
-        "description": "Butuh permission `employee.view`. Mendukung pencarian nama/NIP/jabatan, filter kategori, dan karyawan aktif saja.",
+        "description": "Butuh permission `employee.view`. Mendukung pencarian nama/NIP/jabatan/nama divisi, filter kategori, dan karyawan aktif saja.",
         "parameters": [
           { "$ref": "#/components/parameters/Search" },
           { "$ref": "#/components/parameters/Category" },
@@ -146,7 +146,7 @@
         "operationId": "createEmployee",
         "tags": ["Karyawan"],
         "summary": "Tambah karyawan",
-        "description": "Butuh permission `employee.manage`. NIP/kode bersifat unik bila diisi; `user_id` opsional untuk menautkan akun login (1:1).",
+        "description": "Butuh permission `employee.manage`. `nip` wajib dan unik; `division_id` wajib menunjuk divisi aktif untuk penugasan baru. `user_id` opsional untuk menautkan akun login (1:1).",
         "requestBody": {
           "required": true,
           "content": {
@@ -217,7 +217,7 @@
         "operationId": "updateEmployee",
         "tags": ["Karyawan"],
         "summary": "Perbarui karyawan",
-        "description": "Butuh permission `employee.manage`. Mengganti data karyawan (body sama dengan tambah karyawan). Template wajah tidak diubah lewat endpoint ini.",
+        "description": "Butuh permission `employee.manage`. Mengganti data karyawan (body sama dengan tambah karyawan; `nip` dan `division_id` wajib). Karyawan boleh tetap memakai divisi nonaktif yang sama, tetapi tidak dapat dipindahkan ke divisi nonaktif. Template wajah tidak diubah lewat endpoint ini.",
         "requestBody": {
           "required": true,
           "content": {
@@ -909,7 +909,7 @@
         "name": "search",
         "in": "query",
         "required": false,
-        "description": "Cari pada nama, NIP, atau jabatan.",
+        "description": "Cari pada nama, NIP, jabatan, atau nama divisi.",
         "schema": { "type": "string" }
       },
       "Category": {
@@ -1053,11 +1053,12 @@
       },
       "EmployeeInput": {
         "type": "object",
-        "required": ["name", "category"],
+        "required": ["name", "nip", "category", "division_id"],
         "properties": {
           "name": { "type": "string", "maxLength": 120 },
-          "nip": { "type": ["string", "null"], "description": "NIP / kode karyawan unik (opsional)." },
+          "nip": { "type": "string", "minLength": 1, "maxLength": 30, "description": "NIP / kode karyawan unik (wajib, maksimal 30 karakter)." },
           "category": { "type": "string", "enum": ["tetap", "kontrak", "harian"] },
+          "division_id": { "type": "integer", "description": "ID divisi (wajib). Untuk penugasan baru divisi harus aktif." },
           "position": { "type": ["string", "null"] },
           "phone": { "type": ["string", "null"] },
           "join_date": { "type": ["string", "null"], "format": "date" },
@@ -1137,9 +1138,11 @@
       },
       "MeEmployee": {
         "type": "object",
-        "required": ["id", "name", "category", "is_active", "has_face_template"],
+        "required": ["id", "name", "category", "is_active", "has_face_template", "division_id", "division_name"],
         "properties": {
           "id": { "type": "integer" },
+          "division_id": { "type": ["integer", "null"] },
+          "division_name": { "type": ["string", "null"] },
           "nip": { "type": ["string", "null"] },
           "name": { "type": "string" },
           "category": { "type": "string", "enum": ["tetap", "kontrak", "harian"] },
@@ -1180,9 +1183,11 @@
             "oneOf": [
               {
                 "type": "object",
-                "required": ["id", "name", "category", "has_face_template"],
+                "required": ["id", "name", "category", "has_face_template", "division_id", "division_name"],
                 "properties": {
                   "id": { "type": "integer" },
+                  "division_id": { "type": ["integer", "null"] },
+                  "division_name": { "type": ["string", "null"] },
                   "nip": { "type": ["string", "null"] },
                   "name": { "type": "string" },
                   "category": { "type": "string", "enum": ["tetap", "kontrak", "harian"] },
@@ -1207,10 +1212,12 @@
       },
       "Employee": {
         "type": "object",
-        "required": ["id", "name", "category", "is_active", "has_face_template"],
+        "required": ["id", "name", "category", "is_active", "has_face_template", "division_id", "division_name"],
         "properties": {
           "id": { "type": "integer" },
           "user_id": { "type": ["integer", "null"] },
+          "division_id": { "type": ["integer", "null"] },
+          "division_name": { "type": ["string", "null"] },
           "nip": { "type": ["string", "null"] },
           "name": { "type": "string" },
           "category": { "type": "string", "enum": ["tetap", "kontrak", "harian"] },

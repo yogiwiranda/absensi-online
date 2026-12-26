@@ -46,13 +46,40 @@ stop
 
 @enduml
 
+@startuml Alur Registrasi dan Tambah Pengguna
+title Alur Registrasi Publik / Tambah Pengguna + Data Karyawan
+
+start
+:Admin kelola master divisi (nama unik, aktif/nonaktif);
+:Isi akun + data karyawan (nama, NIP, kategori, divisi, jabatan, kontak, tanggal masuk);
+if (Registrasi publik?) then (ya)
+  :Validasi akun (email unik, password) & data karyawan (NIP unik, divisi aktif);
+  :Transaksi: insert users (role user, nonaktif) + employees tertaut (nonaktif);
+else (tambah admin)
+  :Validasi akun (email unik, password, role) & data karyawan (NIP unik, divisi aktif);
+  :Transaksi: insert users + employees tertaut (status aktif mengikuti pilihan admin);
+endif
+if (Semua validasi & insert berhasil?) then (tidak)
+  :Rollback transaksi (tidak ada user/karyawan separuh jadi);
+  :Tampilkan error validasi;
+  stop
+else (ya)
+  :Commit transaksi;
+endif
+:Admin aktivasi/nonaktivasi akun -> status karyawan tertaut ikut berubah;
+:User lama tanpa data karyawan -> backfill karyawan (NIP USR-<id>, idempotent);
+stop
+
+@enduml
+
 @startuml Alur Absensi Clock In dan Clock Out
 title Alur Absensi — Clock In / Clock Out (Verifikasi Wajah + GPS)
 
 start
-:Karyawan buka halaman Absensi;
-:Kamera getUserMedia ambil wajah -> descriptor 128-d;
-:Lokasi navigator.geolocation -> lat/lng;
+:Karyawan buka halaman Absensi (kamera disiapkan otomatis);
+:Karyawan tekan tombol Clock In / Clock Out;
+:Kamera ambil foto -> descriptor 128-d (fallback unggah foto);
+:Lokasi navigator.geolocation -> lat/lng (fallback koordinat manual dev);
 if (Aksi?) then (Clock In)
   if (Sudah ada absensi hari ini?) then (ya)
     :Tolak: sudah clock in;
@@ -262,11 +289,19 @@ entity "login_attempts" as login_attempts {
   locked_until : DATETIME NULL
 }
 
+entity "divisions" as divisions {
+  * id : INT <<PK>>
+  --
+  name : VARCHAR(80) <<UNIQUE>>
+  is_active : TINYINT(1)
+}
+
 entity "employees" as employees {
   * id : INT <<PK>>
   --
   user_id : INT <<FK>>
-  nip : VARCHAR(50) <<UNIQUE>>
+  division_id : INT <<FK, NULL>>
+  nip : VARCHAR(30) <<UNIQUE>>
   name : VARCHAR(120)
   category : ENUM(tetap, kontrak, harian)
   position : VARCHAR(120)
@@ -371,6 +406,7 @@ entity "daily_payslips" as daily_payslips {
 users ||--o{ sessions : "memiliki"
 users ||--o{ api_clients : "pemilik"
 users ||--o| employees : "akun login (user_id)"
+divisions ||--o{ employees : "menaungi (division_id)"
 permissions ||--o{ role_permissions : "dipakai"
 users ||--o{ daily_wages : "membuat (created_by)"
 employees ||--o{ daily_wages : "upah perorangan / global"

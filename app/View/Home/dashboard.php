@@ -33,7 +33,7 @@ if (!empty($canViewReports)) {
     <p class="text-xs font-medium uppercase tracking-wider text-teal-100"><?= e(date("l, d F Y", strtotime($todayDate))) ?></p>
     <h2 class="mt-1 text-xl font-extrabold">Halo, <?= e($user->name) ?>!</h2>
     <?php if ($employee !== null): ?>
-        <p class="mt-2 text-sm text-teal-50"><?= e($employee->name) ?><?= $employee->nip ? " · " . e($employee->nip) : "" ?></p>
+        <p class="mt-2 text-sm text-teal-50"><?= e($employee->name) ?><?= $employee->nip ? " · " . e($employee->nip) : "" ?><?= $employee->divisionName ? " · " . e($employee->divisionName) : "" ?></p>
         <span class="mt-2 inline-flex rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide"><?= e(Employee::categoryLabel($employee->category)) ?></span>
     <?php else: ?>
         <p class="mt-2 rounded-xl bg-white/15 px-3 py-2 text-xs leading-relaxed">Akun Anda belum tertaut ke data karyawan. Hubungi admin agar bisa melakukan absensi &amp; mengajukan cuti/lembur.</p>
@@ -89,10 +89,12 @@ if (!empty($canViewReports)) {
                 <span class="leading-tight"><?= e($tile["label"]) ?></span>
             </a>
         <?php endforeach; ?>
-        <a class="menu-tile" href="/docs/" target="_blank" rel="noopener">
-            <span class="grid h-10 w-10 place-items-center rounded-xl bg-slate-100 text-slate-600"><?= absIcon("book", "h-5 w-5") ?></span>
-            <span class="leading-tight">API Docs</span>
-        </a>
+        <?php if ($user->isSuperadmin()): ?>
+            <a class="menu-tile" href="/docs/" target="_blank" rel="noopener">
+                <span class="grid h-10 w-10 place-items-center rounded-xl bg-slate-100 text-slate-600"><?= absIcon("book", "h-5 w-5") ?></span>
+                <span class="leading-tight">API Docs</span>
+            </a>
+        <?php endif; ?>
     </div>
 </section>
 

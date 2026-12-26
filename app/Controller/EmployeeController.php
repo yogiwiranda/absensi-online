@@ -8,6 +8,7 @@ use Programmerkeren\AbsensiOnline\App\Flasher;
 use Programmerkeren\AbsensiOnline\App\View;
 use Programmerkeren\AbsensiOnline\Config\Database;
 use Programmerkeren\AbsensiOnline\Exception\ValidationException;
+use Programmerkeren\AbsensiOnline\Service\DivisionService;
 use Programmerkeren\AbsensiOnline\Service\EmployeeService;
 use Programmerkeren\AbsensiOnline\Service\SessionService;
 use Programmerkeren\AbsensiOnline\Service\UserService;
@@ -42,6 +43,7 @@ class EmployeeController
             "user" => $user,
             "employee" => null,
             "users" => (new UserService())->listAll($pdo),
+            "divisions" => (new DivisionService($pdo))->findAll(),
             "formAction" => "/employees",
         ]);
     }
@@ -76,6 +78,7 @@ class EmployeeController
             "user" => $user,
             "employee" => $employee,
             "users" => (new UserService())->listAll($pdo),
+            "divisions" => (new DivisionService($pdo))->findAll(),
             "formAction" => "/employees/" . $employee->id,
         ]);
     }

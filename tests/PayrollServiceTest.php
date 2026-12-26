@@ -265,6 +265,7 @@ final class PayrollServiceTest extends TestCase
             "name" => "Nama Diubah",
             "nip" => "S001",
             "category" => "harian",
+            "division_id" => (string) $this->defaultDivisionId(),
             "position" => "",
             "phone" => "",
             "join_date" => "2026-01-01",

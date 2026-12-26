@@ -137,13 +137,15 @@
     });
   }
 
-  function setFileInput(input, file) {
+  function setFileInput(input, file, silent) {
     if (!input || !file) return false;
     try {
       var dt = new DataTransfer();
       dt.items.add(file);
       input.files = dt.files;
-      input.dispatchEvent(new Event("change", { bubbles: true }));
+      if (silent !== true) {
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }
       return true;
     } catch (err) {
       return false;

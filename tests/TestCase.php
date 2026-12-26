@@ -47,6 +47,7 @@ abstract class TestCase extends BaseTestCase
             "DELETE FROM attendances",
             "DELETE FROM daily_wages",
             "DELETE FROM employees",
+            "DELETE FROM divisions",
             "DELETE FROM api_clients",
             "DELETE FROM login_attempts",
             "DELETE FROM sessions",
@@ -59,6 +60,13 @@ abstract class TestCase extends BaseTestCase
 
         seedMasterData(self::$pdo);
         seedPermissions(self::$pdo);
+    }
+
+    protected function defaultDivisionId(): int
+    {
+        return (int) self::$pdo->query(
+            "SELECT id FROM divisions ORDER BY (name = 'Umum') DESC, id ASC LIMIT 1"
+        )->fetchColumn();
     }
 
     protected function adminId(): int
@@ -95,6 +103,7 @@ abstract class TestCase extends BaseTestCase
             "name" => "Karyawan Test",
             "nip" => "TST" . str_pad((string) self::$nipSequence, 4, "0", STR_PAD_LEFT),
             "category" => "harian",
+            "division_id" => (string) $this->defaultDivisionId(),
             "position" => "Operator",
             "phone" => "08123456789",
             "join_date" => "2026-01-01",

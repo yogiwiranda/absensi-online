@@ -10,6 +10,7 @@ use Programmerkeren\AbsensiOnline\App\Image;
 use Programmerkeren\AbsensiOnline\Config\Database;
 use Programmerkeren\AbsensiOnline\Domain\Employee;
 use Programmerkeren\AbsensiOnline\Exception\ValidationException;
+use Programmerkeren\AbsensiOnline\Repository\DivisionRepository;
 use Programmerkeren\AbsensiOnline\Repository\EmployeeRepository;
 use Programmerkeren\AbsensiOnline\Repository\UserRepository;
 
@@ -21,12 +22,14 @@ class EmployeeService
     private PDO $pdo;
     private EmployeeRepository $repository;
     private UserRepository $users;
+    private DivisionRepository $divisions;
 
     public function __construct(?PDO $pdo = null)
     {
         $this->pdo = $pdo ?? Database::getConnection(Database::defaultEnv());
         $this->repository = new EmployeeRepository($this->pdo);
         $this->users = new UserRepository($this->pdo);
+        $this->divisions = new DivisionRepository($this->pdo);
     }
 
     /** @return Employee[] */
@@ -172,10 +175,11 @@ class EmployeeService
      */
     private function validate(array $input, ?int $exceptId = null): array
     {
+        $existing = $exceptId !== null ? $this->repository->findById($exceptId) : null;
         $name = trim((string) ($input["name"] ?? ""));
-        $nipRaw = trim((string) ($input["nip"] ?? ""));
-        $nip = $nipRaw === "" ? null : $nipRaw;
+        $nip = trim((string) ($input["nip"] ?? ""));
         $category = trim((string) ($input["category"] ?? ""));
+        $divisionRaw = trim((string) ($input["division_id"] ?? ""));
         $positionRaw = trim((string) ($input["position"] ?? ""));
         $position = $positionRaw === "" ? null : $positionRaw;
         $phoneRaw = trim((string) ($input["phone"] ?? ""));
@@ -186,8 +190,29 @@ class EmployeeService
         if ($name === "") {
             throw new ValidationException("Nama karyawan wajib diisi");
         }
+        if ($nip === "") {
+            throw new ValidationException("NIP wajib diisi");
+        }
+        if (mb_strlen($nip) > 30) {
+            throw new ValidationException("NIP maksimal 30 karakter");
+        }
         if (!in_array($category, self::CATEGORIES, true)) {
             throw new ValidationException("Kategori karyawan tidak valid");
+        }
+        if ($divisionRaw === "") {
+            throw new ValidationException("Divisi wajib dipilih");
+        }
+        if (!ctype_digit($divisionRaw)) {
+            throw new ValidationException("Divisi tidak valid");
+        }
+        $divisionId = (int) $divisionRaw;
+        $division = $this->divisions->findById($divisionId);
+        if ($division === null) {
+            throw new ValidationException("Divisi tidak ditemukan");
+        }
+        $isCurrentDivision = $existing !== null && $existing->divisionId === $divisionId;
+        if (!$division->isActive && !$isCurrentDivision) {
+            throw new ValidationException("Divisi tidak aktif dan tidak dapat dipilih untuk penugasan baru");
         }
 
         $joinDate = null;
@@ -212,12 +237,13 @@ class EmployeeService
             }
         }
 
-        if ($nip !== null && $this->repository->isNipTaken($nip, $exceptId)) {
+        if ($this->repository->isNipTaken($nip, $exceptId)) {
             throw new ValidationException("NIP sudah digunakan karyawan lain");
         }
 
         return [
             "user_id" => $userId,
+            "division_id" => $divisionId,
             "nip" => $nip,
             "name" => $name,
             "category" => $category,

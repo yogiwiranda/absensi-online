@@ -9,8 +9,10 @@ use Programmerkeren\AbsensiOnline\Domain\Employee;
 
 class EmployeeRepository
 {
-    private const SELECT = "SELECT e.*, u.email AS user_email
-        FROM employees e LEFT JOIN users u ON u.id = e.user_id";
+    private const SELECT = "SELECT e.*, u.email AS user_email, d.name AS division_name
+        FROM employees e
+        LEFT JOIN users u ON u.id = e.user_id
+        LEFT JOIN divisions d ON d.id = e.division_id";
 
     public function __construct(private readonly PDO $pdo)
     {
@@ -23,9 +25,9 @@ class EmployeeRepository
         $params = [];
 
         if ($search !== null && trim($search) !== "") {
-            $sql .= " AND (e.name LIKE ? OR e.nip LIKE ? OR e.position LIKE ?)";
+            $sql .= " AND (e.name LIKE ? OR e.nip LIKE ? OR e.position LIKE ? OR d.name LIKE ?)";
             $like = "%" . trim($search) . "%";
-            $params = array_merge($params, [$like, $like, $like]);
+            $params = array_merge($params, [$like, $like, $like, $like]);
         }
         if ($category !== null && $category !== "") {
             $sql .= " AND e.category = ?";
@@ -101,11 +103,12 @@ class EmployeeRepository
     public function create(array $data): Employee
     {
         $stmt = $this->pdo->prepare(
-            "INSERT INTO employees (user_id, nip, name, category, position, phone, join_date, is_active, face_descriptor, face_photo, is_dummy)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO employees (user_id, division_id, nip, name, category, position, phone, join_date, is_active, face_descriptor, face_photo, is_dummy)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
         $stmt->execute([
             $data["user_id"] ?? null,
+            $data["division_id"] ?? null,
             $data["nip"] ?? null,
             $data["name"],
             $data["category"],
@@ -125,11 +128,12 @@ class EmployeeRepository
     public function update(int $id, array $data): void
     {
         $stmt = $this->pdo->prepare(
-            "UPDATE employees SET user_id = ?, nip = ?, name = ?, category = ?, position = ?, phone = ?, join_date = ?, is_active = ?
+            "UPDATE employees SET user_id = ?, division_id = ?, nip = ?, name = ?, category = ?, position = ?, phone = ?, join_date = ?, is_active = ?
              WHERE id = ?"
         );
         $stmt->execute([
             $data["user_id"] ?? null,
+            $data["division_id"] ?? null,
             $data["nip"] ?? null,
             $data["name"],
             $data["category"],

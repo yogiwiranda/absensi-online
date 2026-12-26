@@ -34,6 +34,8 @@ class DashboardController extends ApiController
             "today_date" => $today,
             "employee" => $employee === null ? null : [
                 "id" => $employee->id,
+                "division_id" => $employee->divisionId,
+                "division_name" => $employee->divisionName,
                 "nip" => $employee->nip,
                 "name" => $employee->name,
                 "category" => $employee->category,

@@ -34,14 +34,18 @@ Absensi Online dirancang untuk karyawan yang bekerja di lapangan maupun kantor. 
 - Badge status konsisten (hadir, terlambat, cuti/izin/sakit, alpha, pending/approved/rejected).
 
 ### 2. Absensi Karyawan (Inti)
+- **Satu langkah**: cukup tekan **Clock In / Clock Out**; halaman menyiapkan kamera otomatis, mengambil foto + descriptor wajah, dan mengambil koordinat GPS saat tombol ditekan (tanpa langkah verifikasi terpisah).
 - **Clock in** dan **clock out** satu kali per tanggal per karyawan.
 - **Verifikasi wajah**: kamera (`getUserMedia`) mengambil wajah, descriptor dibandingkan dengan template wajah karyawan yang tersimpan; fallback unggah foto (`capture="user"`). Validasi akhir selalu dilakukan di server.
-- **Data lokasi GPS**: koordinat dari `navigator.geolocation`, server menghitung jarak (haversine) ke lokasi kantor dan menolak bila di luar radius.
+- **Data lokasi GPS**: koordinat dari `navigator.geolocation`, server menghitung jarak (haversine) ke lokasi kantor dan menolak bila di luar radius. Koordinat manual tetap tersedia sebagai opsi dev.
 - Status otomatis: `hadir` atau `terlambat` berdasarkan jam masuk + toleransi.
 - Riwayat absensi: admin melihat semua, karyawan melihat riwayat sendiri.
 
-### 3. Data Master
-- **Data karyawan**: NIP/kode karyawan, nama, kategori (**Tetap**, **Kontrak**, **Harian**), jabatan, kontak, tanggal masuk, status aktif, enrollment wajah, akun login (opsional, tertaut 1:1).
+### 3. Data Master & Akun
+- **Divisi**: CRUD master divisi (aktif/nonaktif). Divisi nonaktif tidak dapat dipilih untuk penugasan baru, tetapi karyawan yang sudah berada di divisi tersebut tetap dapat disimpan. Divisi yang masih dipakai karyawan tidak dapat dihapus.
+- **Data karyawan**: NIP/kode (wajib, unik, maks. 30 karakter), nama, **divisi** (wajib), kategori (**Tetap**, **Kontrak**, **Harian**), jabatan, kontak, tanggal masuk, status aktif, enrollment wajah, akun login (opsional, tertaut 1:1).
+- **Registrasi & tambah pengguna terpadu**: formulir registrasi publik maupun tambah pengguna admin sekaligus membuat akun + data karyawan yang tertaut dalam satu transaksi (NIP, kategori, dan divisi wajib). Registrasi publik menghasilkan akun & karyawan nonaktif sampai diaktifkan admin; aktivasi/nonaktivasi akun menyinkronkan status karyawan.
+- **Backfill otomatis**: user lama yang belum punya data karyawan dibuatkan karyawan aktif/nonaktif mengikuti akunnya dengan NIP sementara `USR-<id>` (idempotent saat boot/seed).
 - **Setting upah harian**:
   - Berlaku **untuk semua** karyawan harian (upah global), atau
   - Berlaku **perorangan** (spesifik satu karyawan), dengan rentang tanggal berlaku (`effective_from`–`effective_to`).
@@ -69,8 +73,8 @@ Tiga peran tersedia: **superadmin**, **admin**, **user**. Hak akses diatur per p
 - Autentikasi dengan rate limiting percobaan login, CSRF protection, sesi aman.
 - Setting absensi (koordinat kantor, radius, jam masuk, toleransi keterlambatan, threshold wajah, tarif lembur).
 - Backup & restore (dump SQL + uploads), backup otomatis harian dengan retensi.
-- REST API v1 dengan API client key + dokumentasi Swagger UI (OpenAPI 3.1).
-- Pengguna: kelola akun, profil, ganti password.
+- REST API v1 dengan API client key + dokumentasi Swagger UI (OpenAPI 3.1); tautan **API Docs** di ikon topbar dan dashboard hanya tampil untuk **superadmin**, sedangkan URL `/docs/` tetap tersedia langsung.
+- Pengguna: kelola akun (sekaligus data karyawan), profil, ganti password; aktivasi akun menyinkronkan karyawan tertaut.
 
 ## Peran Pengguna (RBAC)
 
@@ -78,7 +82,7 @@ Tiga peran tersedia: **superadmin**, **admin**, **user**. Hak akses diatur per p
 |-------|-----------|:---:|:---:|:---:|
 | Dashboard | `dashboard.view` | ✅ | ✅ | ✅ |
 | Absensi | `attendance.view`, `attendance.clock`, `attendance.manage` | ✅ | ✅ | view + clock |
-| Karyawan | `employee.view`, `employee.manage` | ✅ | ✅ | — |
+| Karyawan & Divisi | `employee.view`, `employee.manage` | ✅ | ✅ | — |
 | Upah | `wage.manage` | ✅ | ✅ | — |
 | Gaji | `payroll.view`, `payroll.generate`, `payroll.print` | ✅ | ✅ | lihat slip sendiri |
 | Pengajuan | `leave.view`, `leave.create`, `leave.approve`, `overtime.view`, `overtime.create`, `overtime.approve` | ✅ | ✅ | view + create |
@@ -129,7 +133,7 @@ docs/             logika-bisnis.puml (diagram logika bisnis)
 
 ## Instalasi & Menjalankan
 
-> Status: project masih tahap perencanaan/scaffolding — perintah di bawah mengacu pada struktur yang direncanakan di `AGENTS.md`.
+> Status: aplikasi sudah diimplementasikan dan dirilis; lihat `CHANGELOG.md` serta bagian *Work State* di `AGENTS.md`.
 
 ```bash
 # 1. Install dependensi
@@ -162,12 +166,14 @@ composer test
 2. **Wajah & GPS wajib lolos di server**: jarak wajah ≤ threshold dan jarak lokasi ≤ radius kantor.
 3. **Keterlambatan**: clock in setelah jam masuk + toleransi → status `terlambat`, selain itu `hadir`.
 4. **Upah efektif**: baris perorangan aktif > baris global aktif pada tanggal tersebut.
-5. **Hanya karyawan Harian** yang dihitung gaji harian dan mendapat slip; karyawan Tetap/Kontrak tetap bisa absensi dan mengajukan cuti/lembur.
-6. **Hari berbayar default**: `hadir` dan `terlambat`. `cuti/izin/sakit` dan `alpha` tidak berbayar (default).
-7. **Lembur**: hanya pengajuan berstatus `approved` yang dihitung.
-8. **Snapshot**: slip gaji menyimpan salinan nama, kode, kategori, dan nominal saat generate sehingga perubahan master tidak mengubah slip lama.
-9. **Persetujuan**: pengajuan cuti/izin/sakit & lembur disetujui admin/superadmin; tidak boleh menyetujui pengajuan sendiri.
-10. **Akses slip**: role `user` yang tertaut ke data karyawan hanya bisa melihat slip miliknya sendiri.
+5. **Karyawan & divisi**: NIP dan divisi wajib; NIP unik maks. 30 karakter. Divisi nonaktif tidak dapat dipakai untuk penugasan baru. Registrasi publik dan tambah pengguna admin membuat akun + karyawan secara atomik; aktivasi akun menyinkronkan status karyawan.
+6. **Hanya karyawan Harian** yang dihitung gaji harian dan mendapat slip; karyawan Tetap/Kontrak tetap bisa absensi dan mengajukan cuti/lembur.
+7. **Hari berbayar default**: `hadir` dan `terlambat`. `cuti/izin/sakit` dan `alpha` tidak berbayar (default).
+8. **Lembur**: hanya pengajuan berstatus `approved` yang dihitung.
+9. **Snapshot**: slip gaji menyimpan salinan nama, kode, kategori, dan nominal saat generate sehingga perubahan master tidak mengubah slip lama.
+10. **Persetujuan**: pengajuan cuti/izin/sakit & lembur disetujui admin/superadmin; tidak boleh menyetujui pengajuan sendiri.
+11. **Akses slip**: role `user` yang tertaut ke data karyawan hanya bisa melihat slip miliknya sendiri.
+12. **Dokumentasi API**: tautan API Docs hanya untuk superadmin; URL `/docs/` tetap dapat diakses langsung.
 
 Lihat diagram lengkap di `docs/logika-bisnis.puml`.
 
@@ -179,4 +185,4 @@ Lihat diagram lengkap di `docs/logika-bisnis.puml`.
 
 ## Status Pengembangan
 
-**Tahap perencanaan (belum ada kode aplikasi).** Dokumen perencanaan (`AGENTS.md`, `README.md`, `docs/logika-bisnis.puml`) telah dibuat. Implementasi dimulai dari inisialisasi proyek, skema database, autentikasi & RBAC, data master, absensi, penggajian, pengajuan, hingga API & deploy — lihat bagian *Next Move* di `AGENTS.md`.
+Aplikasi sudah berjalan stabil dan teruji dengan PHPUnit (`vendor/bin/phpunit`). Riwayat rilis, perubahan fitur, dan status pekerjaan terbaru ada di `CHANGELOG.md` dan bagian *Work State* pada `AGENTS.md`.
