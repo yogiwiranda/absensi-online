@@ -4,6 +4,35 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.1.0] - 2026-12-26
+
+### Added
+- Master **divisi** (`/divisions`, permission `employee.manage`): tambah/edit, aktif/nonaktif, dan hapus.
+  Divisi nonaktif tetap tersimpan pada karyawan lama tetapi tidak dapat dipilih untuk penugasan baru;
+  divisi yang masih dipakai karyawan tidak dapat dihapus.
+- **Registrasi publik dan tambah pengguna terpadu**: form akun + data karyawan (nama, NIP, kategori,
+  divisi, jabatan, telepon, tanggal masuk) disimpan dalam satu transaksi `users` + `employees`.
+  NIP wajib, unik, maksimal 30 karakter; divisi wajib ada dan aktif untuk penugasan baru.
+- **Backfill karyawan otomatis** (idempotent) untuk akun lama tanpa data karyawan: NIP placeholder
+  `USR-<id>`, kategori `harian`, divisi default `Umum`; dijalankan saat boot dan `scripts/seed.php`.
+- Aktivasi/nonaktivasi akun pengguna kini menyinkronkan status karyawan tertaut dalam transaksi.
+- Absensi **satu langkah**: kamera disiapkan otomatis saat halaman Absensi dibuka, tombol Clock In/Out
+  mengambil foto, descriptor wajah, dan GPS sekaligus (fallback unggah foto dan koordinat manual tetap ada).
+- Field divisi pada API karyawan, dashboard, dan profil `/api/v1/me`; spesifikasi OpenAPI dinaikkan ke 1.1.0.
+- Test baru untuk `DivisionService`, backfill karyawan, dan sinkronisasi status user-karyawan
+  (total suite menjadi 155 test, 822 assertion).
+
+### Changed
+- Tautan/ikon API Docs di topbar dan dashboard hanya tampil untuk **superadmin**; route dokumentasi
+  `/docs/` dan `/openapi` tetap dapat diakses publik.
+- Tampilan karyawan, dashboard, profil, form pengguna, dan absensi disesuaikan untuk data divisi
+  serta validasi NIP maksimal 30 karakter.
+- Dokumentasi (`README.md`, `PANDUAN-DEPLOY-HOSTING.md`, `docs/logika-bisnis.puml`) diperbarui.
+
+### Fixed
+- Variabel `submitting` yang tidak dideklarasikan pada skrip halaman Absensi.
+- Unggah hasil kamera tidak lagi memicu pemrosesan file ganda pada `public/js/face.js`.
+
 ## [1.0.0] - 2026-12-26
 
 ### Added
