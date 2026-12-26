@@ -4,6 +4,21 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.2.0] - 2026-12-26
+
+### Added
+- Validasi **finalisasi periode penggajian**: periode hanya dapat difinalkan bila sudah ada slip dengan
+  minimal satu hari kerja berbayar (`hadir`/`terlambat`) dan seluruh absensi berbayar karyawan pada slip
+  di rentang periode sudah lengkap `clock_in_at` dan `clock_out_at`.
+- Daftar penghalang finalisasi (`PayrollService::finalizeIssues()`) ditampilkan di halaman detail periode;
+  tombol Finalkan dinonaktifkan bila ada penghalang, dengan validasi server sebagai penentu utama.
+- Test validasi finalisasi payroll (total suite menjadi 161 test, 849 assertion).
+
+### Changed
+- Bila clock out dilengkapi setelah generate, admin diarahkan generate ulang periode draft agar snapshot
+  slip memuat jam kerja lengkap sebelum finalisasi; cuti/izin/sakit/alpha diabaikan dari pemeriksaan.
+- Dokumentasi (`README.md`, `PANDUAN-DEPLOY-HOSTING.md`, `AGENTS.md`, `docs/logika-bisnis.puml`) diperbarui.
+
 ## [1.1.0] - 2026-12-26
 
 ### Added
