@@ -1,48 +1,76 @@
 ' =====================================================================
 ' Absensi Online — Diagram Logika Bisnis (PlantUML)
-' Berisi: alur login/RBAC, absensi (foto kamera + GPS + WebP), arsip foto
-' ke Backblaze B2, kalkulasi gaji & slip gaji harian, alur pengajuan
-' cuti/izin/sakit & lembur, ER DB.
+' Selaras dengan aplikasi v1.5.0:
+' alur login/RBAC, registrasi & master karyawan/divisi, absensi
+' (foto kamera + GPS + WebP), arsip foto ke Backblaze B2, kalkulasi
+' gaji & slip harian (termasuk hapus periode draft), pengajuan
+' cuti/izin/sakit & lembur, badge notifikasi dashboard, ER DB.
 ' =====================================================================
 
 @startuml Alur Login dan RBAC
 title Alur Login & RBAC (superadmin / admin / user)
 
 start
-:Buka aplikasi;
+:Buka aplikasi (web);
 if (Punya sesi valid?) then (ya)
+  :Sesi valid: cookie ABS-SESSION ada, belum kedaluwarsa (5 jam),
+   dan user masih aktif;
   :Lanjut ke halaman yang diminta;
 else (tidak)
-  :Tampilkan form login;
-  :Input email & password;
+  :Tampilkan form login (halaman /login dan /register hanya untuk tamu);
+  :Input email dan password;
   if (Rate limit terlampaui?) then (ya)
-    :Tolak: "Terlalu banyak percobaan";
+    :Cek batas: 5 percobaan gagal per email atau 20 per IP dalam 15 menit;
+    :Tolak "Terlalu banyak percobaan login" + sisa menit kunci (15 menit);
     stop
   else (tidak)
     :Verifikasi kredensial;
-    if (Kredensial cocok & akun aktif?) then (ya)
-      :Buat sesi (cookie ABS-SESSION) + CSRF token;
-      :Reset percobaan gagal;
-      :Lanjut ke dashboard;
-    else (tidak)
-      :Catat percobaan gagal (scope email & IP);
-      :Tampilkan error login;
+    if (Email dan password cocok?) then (tidak)
+      :Catat percobaan gagal ke login_attempts (scope username/email dan IP);
+      :Tampilkan error "Email atau password salah";
       stop
+    else (ya)
+      if (Akun aktif?) then (tidak)
+        :Tolak "Akun nonaktif, hubungi admin untuk aktivasi";
+        :Tidak dicatat ke throttle login;
+        stop
+      else (ya)
+        :Buat sesi (cookie ABS-SESSION, 5 jam, baris sessions + CSRF token);
+        :Reset percobaan gagal scope email (attempt IP tidak di-reset);
+        :Redirect ke dashboard;
+      endif
     endif
   endif
 endif
-:Cek permission route berdasarkan role (superadmin / admin / user);
+:Cek middleware route: MustLogin lalu MustPermission;
 if (Permission dimiliki?) then (ya)
   :Jalankan halaman / aksi;
 else (tidak)
   :Tampilkan 403 Forbidden;
   stop
 endif
-if (Role user mengakses data milik karyawan lain?) then (ya)
-  :Filter data hanya milik sendiri (employees.user_id);
+if (Request POST?) then (ya)
+  if (CSRF valid?) then (tidak)
+    :Tampilkan 419 (CSRF tidak valid);
+    stop
+  else (ya)
+  endif
+else (tidak)
+endif
+if (Role user mengakses data karyawan lain?) then (ya)
+  :Filter dan cek kepemilikan via employees.user_id
+   (attendances, cuti/izin/sakit, lembur, slip final milik sendiri);
 else (tidak)
 endif
 :Render tampilan mobile;
+note right
+  Permission efektif dibaca dari role_permissions.
+  Default seed: superadmin semua permission, admin semua kecuali
+  permissions.manage dan api_client.manage, user terbatas.
+  REST API v1 (/api/v1) tidak memakai sesi web maupun CSRF:
+  autentikasi header X-API-Key (api_clients, hash SHA-256), hak efektif
+  = irisan scope client dengan hak efektif pemilik client.
+end note
 stop
 
 @enduml
@@ -51,24 +79,42 @@ stop
 title Alur Registrasi Publik / Tambah Pengguna + Data Karyawan
 
 start
-:Admin kelola master divisi (nama unik, aktif/nonaktif);
-:Isi akun + data karyawan (nama, NIP, kategori, divisi, jabatan, kontak, tanggal masuk);
+:Admin kelola master divisi (nama unik, aktif/nonaktif, tidak dapat dihapus
+ bila masih dipakai karyawan);
+:Isi data akun + karyawan (nama, email, password min 6, NIP, kategori,
+ divisi, jabatan, kontak, tanggal masuk);
 if (Registrasi publik?) then (ya)
-  :Validasi akun (email unik, password) & data karyawan (NIP unik, divisi aktif);
-  :Transaksi: insert users (role user, nonaktif) + employees tertaut (nonaktif);
-else (tambah admin)
-  :Validasi akun (email unik, password, role) & data karyawan (NIP unik, divisi aktif);
-  :Transaksi: insert users + employees tertaut (status aktif mengikuti pilihan admin);
+  if (allow_registration aktif?) then (tidak)
+    :Tolak 403 (link registrasi disembunyikan di halaman login);
+    stop
+  else (ya)
+  endif
+  :Validasi akun: email format valid dan unik, password min 6, nama wajib;
+  :Validasi karyawan: NIP wajib unik maks 30 karakter, kategori tetap/kontrak/harian,
+   divisi wajib ada dan aktif, tanggal format YYYY-MM-DD;
+  :Transaksi: insert users (role user, is_active 0) + employees tertaut (is_active 0);
+else (tambah admin dengan permission user.manage)
+  :Validasi akun: email format valid dan unik, password min 6, nama wajib,
+   role superadmin/admin/user;
+  :Validasi karyawan: NIP wajib unik maks 30 karakter, kategori valid,
+   divisi wajib ada dan aktif;
+  :Transaksi: insert users (is_active sesuai pilihan admin) + employees tertaut (is_active sama);
 endif
-if (Semua validasi & insert berhasil?) then (tidak)
-  :Rollback transaksi (tidak ada user/karyawan separuh jadi);
+if (Semua validasi dan insert berhasil?) then (tidak)
+  :Rollback transaksi (tidak ada user atau karyawan separuh jadi);
   :Tampilkan error validasi;
   stop
 else (ya)
   :Commit transaksi;
 endif
-:Admin aktivasi/nonaktivasi akun -> status karyawan tertaut ikut berubah;
-:User lama tanpa data karyawan -> backfill karyawan (NIP USR-<id>, idempotent);
+:Admin aktivasi/nonaktivasi akun lewat transaksi;
+:Update users.is_active dan employees.is_active tertaut dalam satu transaksi;
+:Proteksi: tidak dapat mengubah diri sendiri, superadmin aktif tidak dapat
+ dinonaktifkan/dihapus, minimal 1 superadmin aktif;
+:Hapus user: employees.user_id menjadi NULL, data karyawan tetap ada;
+:Backfill saat boot/seed: akun lama tanpa karyawan dibuatkan employees
+ (NIP USR-000xx 5 digit padding atau USR-id-n bila bentrok, kategori harian,
+ divisi Umum, is_active mengikuti user) secara idempotent;
 stop
 
 @enduml
@@ -80,12 +126,14 @@ start
 :Karyawan buka halaman Absensi (kamera disiapkan otomatis);
 :Karyawan tekan tombol Clock In / Clock Out;
 :Kamera ambil foto (canvas maks 1280 px -> data URL JPEG) + lokasi GPS -> lat/lng;
+:Kirim ke server (web wajib foto, API v1 photo opsional dan lat/lng wajib);
+:Server: cek karyawan ada dan aktif;
+:Server: tentukan tanggal dan waktu WIB (Asia/Jakarta);
 if (Aksi?) then (Clock In)
-  if (Sudah ada absensi hari ini?) then (ya)
-    :Tolak: sudah clock in;
+  if (Sudah ada baris attendances hari ini?) then (ya)
+    :Tolak: sudah clock in (termasuk baris cuti/izin/sakit);
     stop
   else (tidak)
-    :Kirim foto, lat/lng ke server (web wajib foto, API opsional);
   endif
 else (Clock Out)
   if (Sudah clock in hari ini?) then (tidak)
@@ -96,82 +144,106 @@ else (Clock Out)
       :Tolak: sudah clock out;
       stop
     else (tidak)
-      :Kirim foto, lat/lng ke server (web wajib foto, API opsional);
     endif
   endif
 endif
-
-note right: Semua validasi diulang di server —\njangan percaya klaim klien.
-
-:Server: validasi data URL foto (JPEG/PNG/WEBP, maks 2 MB, maks 25 MP), konversi ke WebP (maks 1280 px, kualitas 80; fallback JPEG) & simpan bukti;
-if (Foto valid? (wajib di web, opsional di API)) then (tidak)
-  :Tolak: foto tidak valid / wajib diambil;
+:Server: validasi GPS lebih dulu — lat/lng numerik dan dalam rentang,
+ hitung haversine ke office_latitude/office_longitude;
+if (distance lebih besar dari attendance_radius_m?) then (ya)
+  :Tolak: di luar radius kantor + jarak aktual;
   stop
-else (ya)
+else (tidak)
 endif
-:Server: hitung haversine lat/lng vs office_latitude/longitude;
-if (distance <= attendance_radius_m?) then (tidak)
-  :Tolak: di luar radius kantor;
+:Server: validasi foto — jika kosong web wajib tolak dan API lanjut tanpa foto,
+ data URL JPEG/PNG/WEBP, maks 2 MB, MIME asli via getimagesizefromstring, maks 25 MP;
+if (Foto tidak valid?) then (ya)
+  :Tolak: foto tidak valid atau wajib diambil;
   stop
-else (ya)
+else (tidak)
 endif
-
+:Konversi dan simpan foto: resize maks sisi panjang 1280 px (tanpa upscale)
+ -> WebP kualitas 80 (fallback JPEG kualitas 78) ke public/uploads/attendance/;
 if (Clock In?) then (ya)
-  if (waktu > work_start_time + late_tolerance_min?) then (ya)
+  if (waktu lebih dari work_start_time + late_tolerance_min?) then (ya)
     :status = terlambat;
   else (tidak)
     :status = hadir;
   endif
-  :Simpan attendances: clock_in_at, koordinat, jarak, foto;
+  :Insert attendances: clock_in_at, koordinat, jarak, foto;
 else (Clock Out)
-  :Update attendances: clock_out_at, koordinat, jarak, foto;
+  :Update attendances: clock_out_at, koordinat, jarak, foto
+   (status hadir/terlambat tidak diubah);
+endif
+if (Insert/update DB gagal?) then (ya)
+  :Hapus file foto yang baru disimpan;
+  :Lempar error;
+  stop
+else (tidak)
 endif
 :Tampilkan konfirmasi sukses;
+note right
+  Semua validasi diulang di server, jangan percaya klaim klien.
+  Satu baris per karyawan per tanggal (UNIQUE employee_id + attendance_date).
+  Foto lama sebelum v1.4.0 tetap format aslinya dan tidak dikonversi ulang.
+  Jam clock in dan attendance_date selalu mengacu waktu WIB.
+end note
 stop
 
 @enduml
 
 @startuml Alur Arsip Foto Absensi ke Backblaze B2
-title Alur Arsip Foto Absensi ke Backblaze B2 (WebP > N hari)
+title Alur Arsip Foto Absensi ke Backblaze B2 (WebP lebih dari N hari)
 
 start
 :Request web masuk (boot public/index.php);
 :PhotoArchiveService::maybeAutoArchive() (lazy harian, lock flock);
-if (Arsip aktif & kredensial B2 lengkap & belum jalan hari ini?) then (tidak)
+if (Arsip aktif, kredensial B2 lengkap, dan belum jalan hari ini?) then (tidak)
   :Lewati;
   stop
 else (ya)
-  :Ambil kandidat: attendance_date < hari ini - N hari,
-   sisi foto belum clock_*_cloud_at & file lokal ada (maks 50 file / 10 detik);
+  :Ambil kandidat: attendance_date lebih lama dari hari ini dikurangi N hari (WIB),
+   sisi foto belum clock_*_cloud_at dan file lokal ada;
+  :Batas batch: maks 50 sisi foto dicoba (attempted), budget 10 detik (auto)
+   atau 15 detik (manual);
 endif
-
-while (Ada kandidat & belum lewat batas?) is (ya)
-  :Hitung SHA-1 & ukuran file; upload raw binary ke B2
-   (b2_authorize_account -> b2_get_upload_url -> upload);
-  if (Upload sukses & fileId + ukuran + SHA-1 cocok?) then (tidak)
-    :File lokal tetap utuh; cloud_at NULL; catat error;
-    if (5 gagal beruntun?) then (ya)
-      :Hentikan siklus lebih awal;
-      stop
-    endif
+while (Ada kandidat dan belum lewat batas?) is (ya)
+  if (Path foto sesuai pola attendance/nama-file aman?) then (tidak)
+    :Hitung gagal, file lokal utuh;
   else (ya)
-    :UPDATE attendances SET clock_*_cloud_at = NOW()
-     WHERE id = ? AND clock_*_photo = ? AND cloud_at IS NULL;
-    if (rowCount = 1?) then (ya)
-      :Hapus file lokal (unlink);
-    else (tidak)
-      :File lokal dipertahankan; catat error;
+    if (File lokal ada?) then (tidak)
+      :Catat missing_local, reset counter gagal beruntun, lanjut;
+    else (ya)
+      :Hitung SHA-1 dan ukuran file, upload raw binary ke B2
+       (b2_authorize_account, ambil upload URL, upload + verifikasi fileId/ukuran/SHA-1);
+      if (Upload sukses?) then (tidak)
+        :File lokal tetap utuh, cloud_at NULL, catat error;
+        :Jika 5 gagal beruntun, hentikan siklus;
+      else (ya)
+        :UPDATE attendances SET clock_*_cloud_at = waktu WIB saat ini
+         WHERE id cocok AND clock_*_photo cocok AND clock_*_cloud_at IS NULL;
+        if (rowCount = 1?) then (ya)
+          :Reset counter gagal beruntun;
+          :Hapus file lokal (unlink), bila gagal hapus hanya di-log;
+        else (tidak)
+          :File lokal dipertahankan, catat error;
+        endif
+      endif
     endif
   endif
-  :Lanjut ke file berikutnya;
+  :Lanjut ke sisi foto berikutnya;
 endwhile
-
-note right: Manual: menu Backup -> Jalankan Sekarang (maks 50 file / 15 detik).
-note right: Buka foto: GET /attendances/{id}/photo/{in|out}
-  -> pemilik/attendance.manage; file lokal disajikan langsung,
-  bila sudah diarsipkan -> redirect ke URL unduh B2 bertoken (5 menit).
-
+note right
+  Manual: menu Backup - Jalankan Sekarang (maks 50 sisi foto / 15 detik).
+  Pengaturan arsip di menu Backup (permission backup.manage), hanya dapat
+  diaktifkan bila kredensial B2 di .env lengkap, tes koneksi non-destruktif.
+  Buka foto: GET /attendances/id/photo/in atau out (middleware attendance.view)
+  - pemilik atau attendance.manage, file lokal disajikan dengan Content-Type
+  sesuai ekstensi, Cache-Control private, X-Content-Type-Options nosniff.
+  Bila sudah diarsipkan: redirect ke URL unduh B2 bertoken (TTL 300 detik)
+  dengan Referrer-Policy no-referrer, gagal atau tanpa kredensial = 404.
+end note
 stop
+
 @enduml
 
 @startuml Alur Kalkulasi Gaji Harian dan Slip Gaji
@@ -179,59 +251,91 @@ title Alur Kalkulasi Gaji Harian & Slip Gaji per Periode
 
 start
 :Admin pilih periode (start_date s.d. end_date);
-:PayrollService::generate();
-
-while (Ada karyawan kategori harian yang aktif?) is (ya)
-  :Ambil data attendances dalam periode;
-  :days_present = jumlah status hadir + terlambat;
-  :Untuk tiap tanggal berbayar, tentukan upah efektif;
-  if (Ada daily_wages perorangan aktif pada tanggal?) then (ya)
-    :Pakai upah perorangan;
-  else (tidak)
-    :Pakai upah global (employee_id = NULL);
+:Data dikirim ke PayrollService::generate();
+:Validasi tanggal YYYY-MM-DD dan end_date tidak sebelum start_date;
+if (Rentang tanggal sama sudah ada di payroll_periods?) then (ya)
+  if (Status periode final?) then (ya)
+    :Tolak: periode final tidak dapat di-generate ulang;
+    stop
+  else (draft)
+    :Gunakan periode draft yang ada (update generated_at/generated_by);
   endif
-  :base_total = jumlah (upah efektif tanggal x hari hadir);
-  :overtime_total = jumlah menit overtime_requests approved x (overtime_rate_per_hour / 60);
+else (belum ada)
+  :Buat payroll_periods baru berstatus draft;
+endif
+:Transaksi: hapus slip lama periode itu, lalu bentuk ulang slip
+ untuk karyawan kategori harian yang aktif;
+while (Ada karyawan harian aktif?) is (ya)
+  :Ambil attendances karyawan dalam rentang periode;
+  :Hitung days_present = jumlah status hadir + terlambat;
+  :Untuk tiap tanggal berbayar, tentukan upah efektif tanggal itu
+   (baris daily_wages perorangan aktif lebih diprioritaskan dari baris global aktif,
+   bila tidak ada upah maka 0);
+  :base_total = jumlah upah efektif tanggal pada hari berbayar;
+  :daily_wage slip = upah hari berbayar terakhir (0 bila tidak ada hari berbayar);
+  :overtime_minutes = jumlah duration_minutes overtime_requests approved dalam periode;
+  :overtime_total = round(overtime_minutes / 60 x overtime_rate_per_hour, 2);
+  :deduction = 0 saat generate;
   :take_home_pay = base_total + overtime_total - deduction;
-  :Simpan snapshot daily_payslips (nama, kode, kategori, nominal, detail JSON);
+  :Simpan snapshot daily_payslips (nama, NIP, kategori, nominal, details JSON,
+   seen_at NULL);
 endwhile (selesai)
-
-if (Admin menekan Finalkan?) then (ya)
-  :Cek: ada slip & total days_present > 0;
-  :Cek: semua hari berbayar (snapshot slip & attendances terkini) punya clock in + clock out;
+:Commit transaksi, periode tersimpan berstatus draft atau final;
+:Admin membuka /payroll atau /payroll/id (permission payroll.generate);
+if (Admin menekan Finalkan pada periode draft?) then (ya)
+  :Cek: ada slip, total days_present lebih dari 0,
+   setiap hari berbayar di snapshot slip punya clock_in dan clock_out,
+   serta attendances terkini karyawan slip di rentang periode tidak ada
+   hadir/terlambat tanpa clock_out;
   if (Semua jam kerja lengkap?) then (ya)
-    :Status periode = final (terkunci);
+    :Status periode = final (generate ulang dan hapus ditolak);
   else (tidak)
     :Tolak finalisasi + tampilkan daftar penghalang;
     :Lengkapi clock out lalu generate ulang periode draft;
   endif
-else (tidak)
-  :Status periode tetap draft;
+else (tidak atau sudah final)
+  :Status periode tetap draft, atau tetap final bila sudah final;
 endif
-
-:Periode payroll tersimpan (draft / final);
-:Admin / karyawan buka daftar slip;
-
-if (Pemegang payroll.generate / payroll.print?) then (ya)
-  :Tampilkan semua slip periode (draft / final);
-else (tidak)
-  :Filter HANYA slip milik sendiri;
-  :Filter HANYA periode berstatus final (draft tidak ditampilkan);
-endif
-
-if (Minta slip milik karyawan lain?) then (ya)
-  :403 Forbidden;
-  stop
+if (Admin menekan Hapus pada periode?) then (ya)
+  :Route POST /payroll/id/delete, permission payroll.generate;
+  if (Status draft?) then (tidak)
+    :Tolak: hanya periode draft yang dapat dihapus;
+    stop
+  else (ya)
+    :Transaksi: SELECT status FOR UPDATE, hapus daily_payslips periode,
+     hapus payroll_periods;
+    :Rentang tanggal bebas UNIQUE sehingga dapat di-generate ulang;
+    :Data absensi, karyawan, upah, lembur tidak disentuh, API v1 tidak berubah;
+    stop
+  endif
 else (tidak)
 endif
-
-if (Non-manager dan periode slip masih draft?) then (ya)
-  :403 Forbidden (slip draft belum dapat diakses);
-  stop
+:Admin atau karyawan buka daftar slip GET /payslips (permission payroll.view);
+if (Pemegang payroll.generate atau payroll.print?) then (ya)
+  :Tampilkan semua slip periode draft dan final;
 else (tidak)
-  :Tampilkan slip (mobile view);
-  :Cetak PDF slip via Dompdf (View/Payroll/payslip_pdf.php);
+  :Cari employee tertaut ke user, bila ada tandai seen_at = NOW()
+   untuk semua slip final miliknya;
+  :Tampilkan HANYA slip milik employee itu dari periode final
+   (atau kosong bila akun belum tertaut karyawan);
 endif
+if (Akses detail GET /payslips/id atau PDF?) then (ya)
+  :Cek canAccessSlip: manager payroll.generate/payroll.print boleh semua,
+   selain itu harus slip milik employee sendiri dan punya payslip.view.own;
+  if (Bukan slip milik sendiri dan bukan manager?) then (ya)
+    :403 Forbidden;
+    stop
+  else (tidak)
+    if (Non-manager dan periode slip masih draft?) then (ya)
+      :403 Forbidden (slip draft belum dapat diakses);
+      stop
+    else (tidak)
+      :Tampilkan slip mobile atau cetak PDF Dompdf (tidak menandai seen_at);
+    endif
+  endif
+else (tidak)
+endif
+:Admin cetak PDF periode GET /payroll/id/pdf (permission payroll.print);
 stop
 
 @enduml
@@ -240,45 +344,121 @@ stop
 title Alur Pengajuan Cuti/Izin/Sakit & Lembur
 
 start
-:Karyawan buka menu Pengajuan;
+:Karyawan aktif yang tertaut ke akun buka menu Pengajuan;
 if (Jenis pengajuan?) then (Cuti / Izin / Sakit)
-  :Isi type (cuti/izin/sakit), start_date, end_date, alasan, lampiran opsional;
-  if (Validasi tanggal & overlap?) then (gagal)
+  :Isi type (cuti/izin/sakit), start_date, end_date, alasan,
+   lampiran opsional (JPEG/PNG/GIF/WEBP maks 2 MB, format asli);
+  :Validasi: type valid, tanggal YYYY-MM-DD, start_date tidak mundur dari hari ini WIB,
+   end_date tidak sebelum start_date, alasan wajib maks 500 karakter,
+   tidak overlap dengan pengajuan pending/approved lain milik karyawan sama;
+  if (Valid?) then (tidak)
     :Tampilkan error validasi;
     stop
-  else (valid)
-    :Simpan leave_requests status = pending;
+  else (ya)
+    :Simpan leave_requests status pending, result_seen_at NULL;
   endif
 else (Lembur)
-  :Isi overtime_date, start_time, end_time, description;
-  if (end_time > start_time & tidak overlap?) then (gagal)
+  :Isi overtime_date, start_time, end_time, uraian;
+  :Validasi: tanggal YYYY-MM-DD tidak mundur dari hari ini WIB,
+   jam format HH:MM, end_time lebih besar dari start_time pada hari yang sama,
+   uraian wajib maks 500 karakter, tidak overlap pending/approved pada tanggal sama;
+  if (Valid?) then (tidak)
     :Tampilkan error validasi;
     stop
-  else (valid)
-    :Hitung duration_minutes di server;
-    :Simpan overtime_requests status = pending;
+  else (ya)
+    :Hitung duration_minutes = selisih menit di server;
+    :Simpan overtime_requests status pending, result_seen_at NULL;
   endif
 endif
-
-:Admin / superadmin buka daftar pengajuan (permission approve);
-if (Pengajuan milik sendiri?) then (ya)
-  :Tolak: tidak boleh approve pengajuan sendiri;
+:Admin / superadmin buka daftar pengajuan (permission approve sesuai jenis);
+if (Status masih pending?) then (tidak)
+  :Tolak: pengajuan sudah diproses;
   stop
-else (tidak)
+else (ya)
+  if (Pengajuan milik reviewer sendiri?) then (ya)
+    :Tolak: tidak boleh memproses pengajuan sendiri
+     (cek employees.user_id = reviewer id, karyawan tanpa akun tidak terkena guard);
+    stop
+  else (tidak)
+  endif
 endif
-
-if (Keputusan admin?) then (Reject)
-  :status = rejected + reviewed_by + reviewed_at + review_note;
+if (Keputusan reviewer?) then (Reject)
+  :Update status rejected + reviewed_by, reviewed_at, review_note,
+   dan reset result_seen_at = NULL;
   :Tidak mengubah absensi maupun payroll;
 else (Approve)
-  :status = approved + reviewed_by + reviewed_at;
   if (Pengajuan cuti/izin/sakit?) then (ya)
-    :Tandai attendances tanggal dalam rentang dengan status cuti/izin/sakit;
-    :Lewati tanggal yang sudah ada clock in (catat di review_note);
+    :Transaksi: untuk tiap tanggal dalam rentang, tandai attendances status cuti/izin/sakit
+     bila belum ada clock in;
+    :Tanggal yang sudah ada clock in dilewati dan dicatat di review_note;
+    :Update status approved + reviewed_by, reviewed_at, review_note,
+     dan reset result_seen_at = NULL;
   else (lembur)
+    :Update status approved + reviewed_by, reviewed_at, review_note,
+     dan reset result_seen_at = NULL;
     :Lembur approved masuk kalkulasi payroll (overtime_total);
   endif
 endif
+:Commit transaksi approve cuti, hasil tampil di dashboard karyawan sebagai badge
+ sampai ia membuka daftar pengajuan;
+note right
+  Melihat diagram "Alur Badge Notifikasi Dashboard" untuk aturan
+  badge dan penanda baca (result_seen_at dan seen_at).
+end note
+stop
+
+@enduml
+
+@startuml Alur Badge Notifikasi Dashboard
+title Alur Badge Notifikasi Dashboard & Penanda Baca
+
+start
+:Karyawan atau admin membuka dashboard GET / (permission dashboard.view);
+:HomeController menghitung tileBadges untuk tile yang diizinkan permission;
+:Tile Cuti/Izin butuh leave.view, tile Lembur butuh overtime.view;
+if (Punya leave.approve atau overtime.approve pada tile terkait?) then (ya)
+  :badge = jumlah pengajuan status pending (semua karyawan, termasuk milik sendiri);
+else (tidak)
+  :Cari employee tertaut ke user;
+  if (Employee tertaut ada?) then (ya)
+    :badge = jumlah pengajuan milik employee itu status approved/rejected
+     dengan result_seen_at IS NULL;
+  else (tidak)
+    :badge = 0;
+  endif
+endif
+:Tile Slip Gaji tampil bila punya payroll.view;
+if (Bukan manager payroll.generate/payroll.print, punya payslip.view.own, dan employee tertaut ada?) then (ya)
+  :badge = jumlah daily_payslips milik employee pada periode final
+   dengan seen_at IS NULL;
+else (tidak)
+  :badge = 0 (manager tidak mendapat badge slip);
+endif
+:Render badge hanya bila nilai lebih dari 0, nilai lebih dari 99 ditampilkan "99+";
+:Dashboard tidak pernah menandai data sebagai terbaca;
+:Mark-as-read saat membuka daftar;
+if (Non-approver membuka GET /leaves atau /overtimes, filter apa pun?) then (ya)
+  :Tandai result_seen_at = NOW() untuk semua pengajuan approved/rejected
+   milik employee tersebut;
+else (approver membuka daftar)
+  :Tidak menandai (badge approver = jumlah pending);
+endif
+if (Non-manager membuka GET /payslips?) then (ya)
+  :Tandai seen_at = NOW() untuk semua slip final milik employee;
+else (tidak)
+endif
+:Detail slip GET /payslips/id dan PDF tidak menandai seen_at;
+:Review cuti/lembur (approve/reject) selalu mengisi reviewed_at
+ dan mereset result_seen_at = NULL;
+:Migrasi idempotent dan backfill sekali saat kolom baru ditambahkan;
+:Pengajuan lama approved/rejected: result_seen_at = COALESCE(reviewed_at, NOW());
+:Slip lama pada periode final: seen_at = NOW();
+:Slip lama pada periode draft: seen_at tetap NULL sampai periode difinalkan dan dibuka;
+note right
+  Badge menghitung jumlah baris data, bukan jumlah lampiran.
+  Badge slip hanya untuk karyawan non-manager (bukan admin/superadmin
+  yang memegang payroll.generate/payroll.print).
+end note
 stop
 
 @enduml
@@ -290,164 +470,188 @@ hide circle
 skinparam linetype ortho
 
 entity "users" as users {
-  * id : INT <<PK>>
+  * id : INT UNSIGNED <<PK>>
   --
-  name : VARCHAR(120)
+  name : VARCHAR(100)
   email : VARCHAR(254) <<UNIQUE>>
   password : VARCHAR(255)
   role : ENUM(superadmin, admin, user)
   is_active : TINYINT(1)
+  created_at : DATETIME
+  updated_at : DATETIME
 }
 
 entity "sessions" as sessions {
-  * id : VARCHAR(64) <<PK>>
+  * id : CHAR(64) <<PK>>
   --
-  user_id : INT <<FK>>
-  expires_at : BIGINT
-  csrf_token : VARCHAR(64)
+  user_id : INT UNSIGNED <<FK>>
+  expires_at : INT
+  csrf_token : CHAR(64) NULL
+  created_at : DATETIME
 }
 
 entity "api_clients" as api_clients {
-  * id : INT <<PK>>
+  * id : INT UNSIGNED <<PK>>
   --
   name : VARCHAR(120)
   description : VARCHAR(255)
   token_hash : CHAR(64) <<UNIQUE>>
-  scopes : VARCHAR(500)
+  scopes : TEXT
   expires_at : BIGINT NULL
   is_active : TINYINT(1)
-  user_id : INT <<FK>>
+  user_id : INT UNSIGNED <<FK>>
+  created_at : DATETIME
+  updated_at : DATETIME
 }
 
 entity "permissions" as permissions {
-  * permission_key : VARCHAR(64) <<PK>>
+  * permission_key : VARCHAR(100) <<PK>>
   --
-  module : VARCHAR(64)
+  module : VARCHAR(50)
   name : VARCHAR(120)
 }
 
 entity "role_permissions" as role_permissions {
   * role : VARCHAR(20) <<PK>>
-  * permission_key : VARCHAR(64) <<PK, FK>>
+  * permission_key : VARCHAR(100) <<PK, FK>>
 }
 
 entity "app_settings" as app_settings {
-  * setting_key : VARCHAR(64) <<PK>>
+  * setting_key : VARCHAR(100) <<PK>>
   --
-  setting_value : VARCHAR(255)
+  setting_value : TEXT
+  updated_at : DATETIME
 }
 
 entity "login_attempts" as login_attempts {
-  * id : INT <<PK>>
+  * id : INT UNSIGNED <<PK>>
   --
-  scope : ENUM(username, ip)
-  attempt_key : VARCHAR(64)
-  attempts : INT
+  scope : VARCHAR(20)
+  attempt_key : VARCHAR(190)
+  attempts : INT UNSIGNED
+  first_attempt_at : DATETIME
+  last_attempt_at : DATETIME
   locked_until : DATETIME NULL
 }
 
 entity "divisions" as divisions {
-  * id : INT <<PK>>
+  * id : INT UNSIGNED <<PK>>
   --
   name : VARCHAR(80) <<UNIQUE>>
   is_active : TINYINT(1)
+  created_at : DATETIME
+  updated_at : DATETIME
 }
 
 entity "employees" as employees {
-  * id : INT <<PK>>
+  * id : INT UNSIGNED <<PK>>
   --
-  user_id : INT <<FK>>
-  division_id : INT <<FK, NULL>>
-  nip : VARCHAR(30) <<UNIQUE>>
-  name : VARCHAR(120)
+  user_id : INT UNSIGNED NULL <<FK, UNIQUE>>
+  division_id : INT UNSIGNED NULL <<FK>>
+  nip : VARCHAR(30) NULL <<UNIQUE>>
+  name : VARCHAR(100)
   category : ENUM(tetap, kontrak, harian)
-  position : VARCHAR(120)
-  phone : VARCHAR(30)
-  join_date : DATE
+  position : VARCHAR(100) NULL
+  phone : VARCHAR(30) NULL
+  join_date : DATE NULL
   is_active : TINYINT(1)
   is_dummy : TINYINT(1)
+  created_at : DATETIME
+  updated_at : DATETIME
 }
 
 entity "daily_wages" as daily_wages {
-  * id : INT <<PK>>
+  * id : INT UNSIGNED <<PK>>
   --
-  employee_id : INT <<FK>>
+  employee_id : INT UNSIGNED NULL <<FK>>
   amount : DECIMAL(14,2)
   effective_from : DATE
   effective_to : DATE NULL
   is_active : TINYINT(1)
-  created_by : INT <<FK, NULL>>
+  created_by : INT UNSIGNED NULL <<FK>>
+  created_at : DATETIME
+  updated_at : DATETIME
 }
 
 entity "attendances" as attendances {
-  * id : INT <<PK>>
+  * id : INT UNSIGNED <<PK>>
   --
-  employee_id : INT <<FK>>
+  employee_id : INT UNSIGNED <<FK>>
   attendance_date : DATE
   clock_in_at : DATETIME NULL
   clock_out_at : DATETIME NULL
-  clock_in_lat : DECIMAL(10,7)
-  clock_in_lng : DECIMAL(10,7)
-  clock_out_lat : DECIMAL(10,7)
-  clock_out_lng : DECIMAL(10,7)
-  clock_in_distance_m : INT
-  clock_out_distance_m : INT
+  clock_in_lat : DECIMAL(10,7) NULL
+  clock_in_lng : DECIMAL(10,7) NULL
+  clock_out_lat : DECIMAL(10,7) NULL
+  clock_out_lng : DECIMAL(10,7) NULL
+  clock_in_distance_m : INT NULL
+  clock_out_distance_m : INT NULL
   clock_in_photo : VARCHAR(255) NULL
   clock_out_photo : VARCHAR(255) NULL
   clock_in_cloud_at : DATETIME NULL
   clock_out_cloud_at : DATETIME NULL
   status : ENUM(hadir, terlambat, cuti, izin, sakit, alpha)
-  notes : TEXT NULL
+  notes : VARCHAR(255) NULL
+  created_at : DATETIME
+  updated_at : DATETIME
 }
 
 entity "leave_requests" as leave_requests {
-  * id : INT <<PK>>
+  * id : INT UNSIGNED <<PK>>
   --
-  employee_id : INT <<FK>>
+  employee_id : INT UNSIGNED <<FK>>
   type : ENUM(cuti, izin, sakit)
   start_date : DATE
   end_date : DATE
-  reason : TEXT
+  reason : VARCHAR(500)
   attachment : VARCHAR(255) NULL
   status : ENUM(pending, approved, rejected)
-  reviewed_by : INT <<FK, NULL>>
+  reviewed_by : INT UNSIGNED NULL <<FK>>
   reviewed_at : DATETIME NULL
-  review_note : VARCHAR(255) NULL
+  review_note : VARCHAR(500) NULL
+  result_seen_at : DATETIME NULL
+  created_at : DATETIME
+  updated_at : DATETIME
 }
 
 entity "overtime_requests" as overtime_requests {
-  * id : INT <<PK>>
+  * id : INT UNSIGNED <<PK>>
   --
-  employee_id : INT <<FK>>
+  employee_id : INT UNSIGNED <<FK>>
   overtime_date : DATE
   start_time : TIME
   end_time : TIME
   duration_minutes : INT
-  description : TEXT
+  description : VARCHAR(500)
   status : ENUM(pending, approved, rejected)
-  reviewed_by : INT <<FK, NULL>>
+  reviewed_by : INT UNSIGNED NULL <<FK>>
   reviewed_at : DATETIME NULL
   review_note : VARCHAR(255) NULL
+  result_seen_at : DATETIME NULL
+  created_at : DATETIME
+  updated_at : DATETIME
 }
 
 entity "payroll_periods" as payroll_periods {
-  * id : INT <<PK>>
+  * id : INT UNSIGNED <<PK>>
   --
   start_date : DATE
   end_date : DATE
   status : ENUM(draft, final)
-  generated_at : DATETIME
-  generated_by : INT <<FK, NULL>>
+  generated_at : DATETIME NULL
+  generated_by : INT UNSIGNED NULL <<FK>>
+  created_at : DATETIME
+  updated_at : DATETIME
 }
 
 entity "daily_payslips" as daily_payslips {
-  * id : INT <<PK>>
+  * id : INT UNSIGNED <<PK>>
   --
-  period_id : INT <<FK>>
-  employee_id : INT <<FK>>
-  employee_name : VARCHAR(120)
-  employee_code : VARCHAR(50)
-  category : ENUM(tetap, kontrak, harian)
+  period_id : INT UNSIGNED <<FK>>
+  employee_id : INT UNSIGNED <<FK>>
+  employee_name : VARCHAR(100)
+  employee_code : VARCHAR(30) NULL
+  category : VARCHAR(20)
   daily_wage : DECIMAL(14,2)
   days_present : INT
   base_total : DECIMAL(14,2)
@@ -455,23 +659,37 @@ entity "daily_payslips" as daily_payslips {
   overtime_total : DECIMAL(14,2)
   deduction : DECIMAL(14,2)
   take_home_pay : DECIMAL(14,2)
-  details : JSON/TEXT
+  details : LONGTEXT NULL
+  seen_at : DATETIME NULL
+  created_at : DATETIME
+  updated_at : DATETIME
 }
 
-users ||--o{ sessions : "memiliki"
-users ||--o{ api_clients : "pemilik"
-users ||--o| employees : "akun login (user_id)"
-divisions ||--o{ employees : "menaungi (division_id)"
-permissions ||--o{ role_permissions : "dipakai"
-users ||--o{ daily_wages : "membuat (created_by)"
-employees ||--o{ daily_wages : "upah perorangan / global"
-employees ||--o{ attendances : "absen"
-employees ||--o{ leave_requests : "mengajukan"
-employees ||--o{ overtime_requests : "mengajukan"
-users ||--o{ leave_requests : "review (reviewed_by)"
-users ||--o{ overtime_requests : "review (reviewed_by)"
-users ||--o{ payroll_periods : "generate (generated_by)"
-payroll_periods ||--o{ daily_payslips : "berisi"
-employees ||--o{ daily_payslips : "menerima slip"
+users ||--o{ sessions : "memiliki (CASCADE)"
+users ||--o{ api_clients : "pemilik (CASCADE)"
+users ||--o| employees : "akun login (user_id, SET NULL)"
+divisions ||--o{ employees : "menaungi (division_id, SET NULL)"
+permissions ||--o{ role_permissions : "dipakai (CASCADE)"
+users ||--o{ daily_wages : "membuat (created_by, SET NULL)"
+employees ||--o{ daily_wages : "upah perorangan/global (CASCADE)"
+employees ||--o{ attendances : "absen (CASCADE)"
+employees ||--o{ leave_requests : "mengajukan (CASCADE)"
+users ||--o{ leave_requests : "review (reviewed_by, SET NULL)"
+employees ||--o{ overtime_requests : "mengajukan (CASCADE)"
+users ||--o{ overtime_requests : "review (reviewed_by, SET NULL)"
+users ||--o{ payroll_periods : "generate (generated_by, SET NULL)"
+payroll_periods ||--o{ daily_payslips : "berisi (CASCADE)"
+employees ||--o{ daily_payslips : "menerima slip (RESTRICT)"
+
+note bottom of daily_payslips
+  UNIQUE(period_id, employee_id), FOREIGN KEY period_id CASCADE (hapus draft ikut hapus slip),
+  FOREIGN KEY employee_id RESTRICT (karyawan dengan slip tidak dapat dihapus).
+  UNIQUE lain: users.email, api_clients.token_hash, employees.user_id, employees.nip,
+  attendances(employee_id, attendance_date), payroll_periods(start_date, end_date),
+  login_attempts(scope, attempt_key).
+  Semua kolom created_at/updated_at memakai DEFAULT CURRENT_TIMESTAMP,
+  updated_at ON UPDATE CURRENT_TIMESTAMP.
+  clock_in_cloud_at dan clock_out_cloud_at diisi waktu WIB saat arsip B2 berhasil.
+end note
 
 @enduml
