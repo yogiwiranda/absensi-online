@@ -118,7 +118,7 @@
     @apply rounded-2xl border border-dashed border-slate-300 bg-white/60 p-6 text-center text-sm text-slate-500;
   }
   .toast {
-    @apply fixed left-1/2 top-4 z-[60] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-xl px-4 py-3 text-sm font-semibold shadow-lg;
+    @apply fixed left-1/2 top-[calc(env(safe-area-inset-top,0px)+4.5rem)] z-[60] w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 rounded-xl px-4 py-3 text-sm font-semibold shadow-lg;
   }
   .toast-success {
     @apply bg-emerald-600 text-white;
