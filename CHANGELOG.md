@@ -4,6 +4,20 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.3.1] - 2026-12-28
+
+### Fixed
+- Slip gaji periode **draft** tidak lagi dapat dilihat/dicetak oleh role `user` (non-manager): daftar `/payslips`
+  hanya menampilkan slip milik sendiri dari periode `final`, dan akses langsung detail/PDF slip draft milik
+  sendiri menghasilkan **403** dengan pesan bahwa slip masih draft.
+- API v1 mengikuti aturan yang sama: non-manager hanya menerima periode/slip `final`; detail slip draft dan
+  `GET /api/v1/payroll/periods/{id}/slips` untuk periode draft menghasilkan **403**. Serializer slip menambahkan
+  field `period_status`; spesifikasi OpenAPI dinaikkan ke 1.2.1.
+- Admin/pengelola payroll (permission `payroll.generate`/`payroll.print`) tetap dapat melihat dan mencetak
+  slip berstatus draft maupun final.
+- Test baru untuk cakupan web (`RoleScopeTest`) dan API (`ApiPayrollScopeTest`) — total suite menjadi
+  167 test, 910 assertion.
+
 ## [1.3.0] - 2026-12-28
 
 ### Added

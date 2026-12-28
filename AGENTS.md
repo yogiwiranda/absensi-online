@@ -149,24 +149,24 @@ Tabel: `users` (`email` UNIQUE VARCHAR 254, role `superadmin/admin/user`, `is_ac
 
 ## Work State
 
-**Rilis v1.3.0 selesai (2026-12-28).** Fitur issue #11 terimplementasi & teruji:
-absensi web cukup foto kamera + GPS otomatis (verifikasi/template/threshold wajah, upload foto manual,
-koordinat manual, route enrollment, `face.js`, dan data wajah terkait dihapus); API v1 clock-in/out
-menerima `lat`/`lng` wajib + `photo` opsional (`descriptor` diabaikan); UI absensi disederhanakan.
-Verifikasi: `php -l` 0 error; `node --check public/js/app.js` + inline script lolos; Tailwind rebuild;
-**PHPUnit lulus 161 test, 851 assertion**; `npx @redocly/cli lint` 0 error/0 warning (spec 1.2.0);
-smoke web + API (login, form kamera, foto wajib ditolak tanpa foto, clock-in/out web & API tanpa foto,
-404 route/aset wajah, halaman terkait bersih) lulus; kolom wajah + setting terhapus di DB prod & test.
-Workflow GitHub: issue #11 → branch `feat/absensi-foto-gps-saja` → PR #12 → merge squash `1c16a95`
-di `main` → branch lokal/remote dihapus → bump `APP_VERSION` 1.3.0 + CHANGELOG + tag/release `v1.3.0`.
-**Build deploy terverifikasi:** `php scripts/build-deploy.php` → `Desktop/absensi-online-v1.3.0-deploy.zip`
-(1372 file, 6.564.222 byte, 0 BOM tersisa, semua self-verify lulus).
+**Rilis v1.3.1 selesai (2026-12-28).** Bug fix issue #13 terimplementasi & teruji:
+slip gaji periode `draft` tidak lagi terlihat oleh role `user`/non-manager (daftar `/payslips`, detail,
+PDF, dan API v1 hanya periode `final`; akses langsung draft → 403 pesan masih draft; serializer API
+menambah `period_status`; admin/pengelola payroll tetap melihat semua status).
+Verifikasi: `php -l` 0 error; **PHPUnit lulus 167 test, 910 assertion**; Redocly lint 0 error/0 warning
+(spec 1.2.1); smoke web + API di prod dengan data sementara (user daftar hanya final, draft detail/PDF 403,
+final detail/PDF 200, admin tetap lihat draft, API user final-only + draft 403, API admin semua status)
+lulus dan data smoke sudah dibersihkan.
+Workflow GitHub: issue #13 → branch `fix/slip-draft-hanya-final` → PR #14 → merge squash `106431c`
+di `main` → branch lokal/remote dihapus → bump `APP_VERSION` 1.3.1 + CHANGELOG + tag/release `v1.3.1`.
+**Build deploy terverifikasi:** `php scripts/build-deploy.php` → `Desktop/absensi-online-v1.3.1-deploy.zip`
+(1372 file, 6.564.828 byte, 0 BOM tersisa, semua self-verify lulus).
 
 ## Next Move (opsional / menunggu keputusan user):
 
-- Operasional hosting mengikuti `PANDUAN-DEPLOY-HOSTING.md` (ekstrak zip v1.3.0 ke `htdocs`, isi `.env`,
-  buka domain — boot menjalankan migrasi + seed + backfill karyawan otomatis termasuk drop kolom wajah;
-  login `admin@local.com`/`admin123`, ganti password, atur koordinat/radius/jam masuk, aktifkan HTTPS
+- Operasional hosting mengikuti `PANDUAN-DEPLOY-HOSTING.md` (ekstrak zip v1.3.1 ke `htdocs`, isi `.env`,
+  buka domain — boot menjalankan migrasi + seed + backfill karyawan otomatis; login
+  `admin@local.com`/`admin123`, ganti password, atur koordinat/radius/jam masuk, aktifkan HTTPS
   untuk kamera/GPS).
 - Fitur lanjutan opsional: ekspor rekap Excel (PhpSpreadsheet sudah terpasang), dark mode, atau penyesuaian
   kebijakan cuti berbayar bila dibutuhkan.
