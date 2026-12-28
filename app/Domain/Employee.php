@@ -17,8 +17,6 @@ class Employee
         public ?string $phone,
         public ?string $joinDate,
         public bool $isActive,
-        public ?string $faceDescriptor,
-        public ?string $facePhoto,
         public bool $isDummy,
         public ?string $createdAt = null,
         public ?string $updatedAt = null,
@@ -40,42 +38,12 @@ class Employee
             phone: $row["phone"] ?? null,
             joinDate: $row["join_date"] ?? null,
             isActive: (bool) $row["is_active"],
-            faceDescriptor: $row["face_descriptor"] ?? null,
-            facePhoto: $row["face_photo"] ?? null,
             isDummy: (bool) ($row["is_dummy"] ?? false),
             createdAt: $row["created_at"] ?? null,
             updatedAt: $row["updated_at"] ?? null,
             userEmail: $row["user_email"] ?? null,
             divisionName: $row["division_name"] ?? null,
         );
-    }
-
-    public function hasFaceTemplate(): bool
-    {
-        return $this->faceDescriptor !== null && trim($this->faceDescriptor) !== "";
-    }
-
-    /** @return float[]|null */
-    public function descriptorVector(): ?array
-    {
-        if (!$this->hasFaceTemplate()) {
-            return null;
-        }
-
-        $decoded = json_decode((string) $this->faceDescriptor, true);
-        if (!is_array($decoded) || $decoded === []) {
-            return null;
-        }
-
-        $vector = [];
-        foreach ($decoded as $value) {
-            if (!is_numeric($value)) {
-                return null;
-            }
-            $vector[] = (float) $value;
-        }
-
-        return $vector;
     }
 
     public static function categoryLabel(string $category): string

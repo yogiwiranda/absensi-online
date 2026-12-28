@@ -21,6 +21,53 @@
 
   window.absToast = showToast;
 
+  window.AbsCamera = {
+    request: function (video, facingMode) {
+      return new Promise(function (resolve, reject) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          reject(new Error("Kamera tidak tersedia di browser ini. Gunakan HTTPS atau localhost."));
+          return;
+        }
+        navigator.mediaDevices
+          .getUserMedia({
+            video: { facingMode: facingMode || "user", width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false
+          })
+          .then(function (stream) {
+            video.srcObject = stream;
+            video.setAttribute("playsinline", "true");
+            video.muted = true;
+            var started = false;
+            function ready() {
+              if (started) return;
+              started = true;
+              video.play().then(function () { resolve(stream); }, function () { resolve(stream); });
+            }
+            video.onloadedmetadata = ready;
+            if (video.readyState >= 1) ready();
+          })
+          .catch(function (err) {
+            var reason = err && err.name ? err.name : "Error";
+            reject(new Error("Tidak dapat mengakses kamera (" + reason + "). Pastikan izin kamera aktif dan akses HTTPS atau localhost."));
+          });
+      });
+    },
+    stop: function (stream) {
+      if (!stream) return;
+      stream.getTracks().forEach(function (track) { track.stop(); });
+    },
+    captureDataUrl: function (video, quality) {
+      if (!video || !video.videoWidth || !video.videoHeight) {
+        throw new Error("Kamera belum siap.");
+      }
+      var canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/jpeg", typeof quality === "number" ? quality : 0.85);
+    }
+  };
+
   var FLASH_TITLES = {
     success: "Berhasil",
     danger: "Gagal",

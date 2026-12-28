@@ -45,14 +45,12 @@ $canManage = (new PermissionService())->userHas($user, "employee.manage");
                     </div>
                 </div>
                 <div class="mt-2 flex flex-wrap gap-1.5">
-                    <span class="chip">Wajah: <?= $employee->hasFaceTemplate() ? "Terdaftar" : "Belum" ?></span>
                     <?php if ($employee->phone): ?><span class="chip"><?= e($employee->phone) ?></span><?php endif; ?>
                     <?php if ($employee->userEmail): ?><span class="chip"><?= e($employee->userEmail) ?></span><?php endif; ?>
                 </div>
                 <?php if ($canManage): ?>
                     <div class="mt-3 flex flex-wrap gap-2">
                         <a class="btn btn-secondary btn-sm" href="/employees/<?= (int) $employee->id ?>/edit"><?= absIcon("edit", "h-3.5 w-3.5") ?> Edit</a>
-                        <a class="btn btn-secondary btn-sm" href="/employees/<?= (int) $employee->id ?>/face"><?= absIcon("camera", "h-3.5 w-3.5") ?> Wajah</a>
                         <form method="post" action="/employees/<?= (int) $employee->id ?>/toggle" class="inline">
                             <button type="submit" class="btn btn-secondary btn-sm"><?= $employee->isActive ? "Nonaktifkan" : "Aktifkan" ?></button>
                         </form>

@@ -39,7 +39,6 @@ final class PayrollServiceTest extends TestCase
             "category" => "harian",
             "is_active" => $active,
         ]);
-        $this->enrollFace($employee->id, 0.5);
 
         return $employee;
     }
@@ -59,10 +58,9 @@ final class PayrollServiceTest extends TestCase
     {
         (new AttendanceService(self::$pdo))->clockIn(
             $employee->id,
-            $this->descriptor(0.5),
             self::LAT,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             $date . " " . $time
         );
     }
@@ -71,10 +69,9 @@ final class PayrollServiceTest extends TestCase
     {
         (new AttendanceService(self::$pdo))->clockOut(
             $employee->id,
-            $this->descriptor(0.5),
             self::LAT,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             $date . " " . $time
         );
     }

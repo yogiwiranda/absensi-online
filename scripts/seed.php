@@ -23,6 +23,20 @@ if (!function_exists("ensureColumn")) {
     }
 }
 
+if (!function_exists("dropColumn")) {
+    function dropColumn(PDO $pdo, string $table, string $column): void
+    {
+        $stmt = $pdo->prepare(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?"
+        );
+        $stmt->execute([$table, $column]);
+        if ((int) $stmt->fetchColumn() > 0) {
+            $pdo->exec("ALTER TABLE `" . $table . "` DROP COLUMN `" . $column . "`");
+        }
+    }
+}
+
 if (!function_exists("ensureIndex")) {
     function ensureIndex(PDO $pdo, string $table, string $index, string $definition): void
     {
@@ -152,8 +166,6 @@ if (!function_exists("migrateSchema")) {
                 phone VARCHAR(30) NULL,
                 join_date DATE NULL,
                 is_active TINYINT(1) NOT NULL DEFAULT 1,
-                face_descriptor TEXT NULL,
-                face_photo VARCHAR(255) NULL,
                 is_dummy TINYINT(1) NOT NULL DEFAULT 0,
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -195,8 +207,6 @@ if (!function_exists("migrateSchema")) {
                 clock_out_distance_m INT NULL,
                 clock_in_photo VARCHAR(255) NULL,
                 clock_out_photo VARCHAR(255) NULL,
-                clock_in_face_score DECIMAL(5,4) NULL,
-                clock_out_face_score DECIMAL(5,4) NULL,
                 status ENUM('hadir','terlambat','cuti','izin','sakit','alpha') NOT NULL DEFAULT 'hadir',
                 notes VARCHAR(255) NULL,
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -296,14 +306,18 @@ if (!function_exists("migrateSchema")) {
         ensureColumn($pdo, "api_clients", "description", "VARCHAR(255) NOT NULL DEFAULT '' AFTER name");
         ensureColumn($pdo, "api_clients", "scopes", "TEXT NULL AFTER token_hash");
         ensureColumn($pdo, "employees", "division_id", "INT UNSIGNED NULL AFTER user_id");
-        ensureColumn($pdo, "employees", "face_descriptor", "TEXT NULL AFTER is_active");
-        ensureColumn($pdo, "employees", "face_photo", "VARCHAR(255) NULL AFTER face_descriptor");
-        ensureColumn($pdo, "employees", "is_dummy", "TINYINT(1) NOT NULL DEFAULT 0 AFTER face_photo");
+        ensureColumn($pdo, "employees", "is_dummy", "TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active");
         ensureIndex($pdo, "employees", "idx_employees_division", "KEY idx_employees_division (division_id)");
         ensureForeignKey($pdo, "employees", "fk_employees_division", "FOREIGN KEY (division_id) REFERENCES divisions (id) ON DELETE SET NULL");
-        ensureColumn($pdo, "attendances", "clock_out_face_score", "DECIMAL(5,4) NULL AFTER clock_in_face_score");
         ensureColumn($pdo, "attendances", "clock_out_photo", "VARCHAR(255) NULL AFTER clock_out_distance_m");
         ensureColumn($pdo, "daily_payslips", "details", "LONGTEXT NULL AFTER take_home_pay");
+
+        // Hapus fitur verifikasi/template wajah (migrasi upgrade aman & idempotent).
+        dropColumn($pdo, "employees", "face_descriptor");
+        dropColumn($pdo, "employees", "face_photo");
+        dropColumn($pdo, "attendances", "clock_in_face_score");
+        dropColumn($pdo, "attendances", "clock_out_face_score");
+        $pdo->exec("DELETE FROM app_settings WHERE setting_key = 'face_match_threshold'");
     }
 }
 

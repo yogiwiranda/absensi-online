@@ -39,7 +39,6 @@ use Programmerkeren\AbsensiOnline\Domain\Employee;
         <div class="kv"><dt>Divisi</dt><dd><?= e($employee->divisionName ?? "-") ?></dd></div>
         <div class="kv"><dt>Kategori</dt><dd><?= e(Employee::categoryLabel($employee->category)) ?></dd></div>
         <div class="kv"><dt>Jabatan</dt><dd><?= e($employee->position ?? "-") ?></dd></div>
-        <div class="kv"><dt>Wajah</dt><dd><?= $employee->hasFaceTemplate() ? '<span class="badge badge-green">Terdaftar</span>' : '<span class="badge badge-yellow">Belum Enrollment</span>' ?></dd></div>
     </dl>
 </section>
 <?php endif; ?>

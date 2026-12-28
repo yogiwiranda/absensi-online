@@ -60,7 +60,6 @@ class PermissionController
             $longitude = $this->number("office_longitude", -180.0, 180.0, "Longitude kantor");
             $radius = $this->integer("attendance_radius_m", 1, 100000, "Radius absensi (meter)");
             $tolerance = $this->integer("late_tolerance_min", 0, 240, "Toleransi keterlambatan");
-            $threshold = $this->number("face_match_threshold", 0.0001, 10.0, "Threshold wajah");
             $overtimeRate = $this->number("overtime_rate_per_hour", 0.0, 100000000.0, "Tarif lembur per jam");
 
             $workStart = trim((string) ($_POST["work_start_time"] ?? ""));
@@ -75,7 +74,6 @@ class PermissionController
             $settings->set("attendance_radius_m", (string) $radius);
             $settings->set("work_start_time", $workStart);
             $settings->set("late_tolerance_min", (string) $tolerance);
-            $settings->set("face_match_threshold", (string) $threshold);
             $settings->set("overtime_rate_per_hour", (string) $overtimeRate);
             $settings->set("allow_registration", $allowRegistration);
 

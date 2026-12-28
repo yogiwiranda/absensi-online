@@ -66,9 +66,6 @@ Router::get("/employees/(\d+)/edit", [EmployeeController::class, "edit"], [MustL
 Router::post("/employees/(\d+)", [EmployeeController::class, "update"], [MustLogin::class, [MustPermission::class, "employee.manage"]]);
 Router::post("/employees/(\d+)/toggle", [EmployeeController::class, "toggle"], [MustLogin::class, [MustPermission::class, "employee.manage"]]);
 Router::post("/employees/(\d+)/delete", [EmployeeController::class, "delete"], [MustLogin::class, [MustPermission::class, "employee.manage"]]);
-Router::get("/employees/(\d+)/face", [EmployeeController::class, "face"], [MustLogin::class, [MustPermission::class, "employee.manage"]]);
-Router::post("/employees/(\d+)/face", [EmployeeController::class, "enrollFace"], [MustLogin::class, [MustPermission::class, "employee.manage"]]);
-Router::post("/employees/(\d+)/face/delete", [EmployeeController::class, "removeFace"], [MustLogin::class, [MustPermission::class, "employee.manage"]]);
 
 // ---------- Upah harian ----------
 Router::get("/wages", [WageController::class, "index"], [MustLogin::class, [MustPermission::class, "wage.manage"]]);

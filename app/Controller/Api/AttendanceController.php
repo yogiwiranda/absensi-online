@@ -66,17 +66,14 @@ class AttendanceController extends ApiController
 
         try {
             $service = new AttendanceService($this->pdo);
-            $descriptor = $input["descriptor"] ?? "";
-            if (is_array($descriptor)) {
-                $descriptor = json_encode($descriptor);
-            }
+            $photo = $input["photo"] ?? null;
             $params = [
                 $employee->id,
-                $descriptor,
                 $input["lat"] ?? ($input["latitude"] ?? ""),
                 $input["lng"] ?? ($input["longitude"] ?? ""),
-                null,
+                is_string($photo) ? $photo : null,
                 is_string($input["now"] ?? null) ? $input["now"] : null,
+                false,
             ];
 
             $attendance = $isClockIn ? $service->clockIn(...$params) : $service->clockOut(...$params);

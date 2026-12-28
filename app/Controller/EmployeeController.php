@@ -118,47 +118,4 @@ class EmployeeController
 
         View::redirect("/employees");
     }
-
-    public function face(int|string $id): void
-    {
-        $pdo = Database::getConnection(Database::defaultEnv());
-        $user = (new SessionService())->current();
-        $employee = (new EmployeeService($pdo))->findById((int) $id);
-
-        if ($employee === null) {
-            View::renderError(404);
-            return;
-        }
-
-        View::render("Employee/face", [
-            "pageTitle" => "Enrollment Wajah",
-            "user" => $user,
-            "employee" => $employee,
-            "hasFace" => $employee->hasFaceTemplate(),
-        ]);
-    }
-
-    public function enrollFace(int|string $id): void
-    {
-        try {
-            (new EmployeeService())->enrollFace((int) $id, $_POST["descriptor"] ?? "", $_FILES["photo"] ?? null);
-            Flasher::flash("Template wajah berhasil disimpan.", "success");
-        } catch (ValidationException $exception) {
-            Flasher::flash($exception->getMessage(), "danger");
-        }
-
-        View::redirect("/employees/" . (int) $id . "/face");
-    }
-
-    public function removeFace(int|string $id): void
-    {
-        try {
-            (new EmployeeService())->removeFace((int) $id);
-            Flasher::flash("Template wajah berhasil dihapus.", "success");
-        } catch (ValidationException $exception) {
-            Flasher::flash($exception->getMessage(), "danger");
-        }
-
-        View::redirect("/employees/" . (int) $id . "/face");
-    }
 }

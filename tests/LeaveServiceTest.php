@@ -82,13 +82,11 @@ final class LeaveServiceTest extends TestCase
     {
         $today = $this->futureDate(2);
         $next = $this->futureDate(3);
-        $this->enrollFace($this->employee->id, 0.5);
         (new AttendanceService(self::$pdo))->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             -6.2088,
             106.8456,
-            null,
+            $this->photoDataUrl(),
             $today . " 07:50:00"
         );
 
@@ -115,13 +113,11 @@ final class LeaveServiceTest extends TestCase
     public function testApproveAllDatesAlreadyClockedInLeavesAttendanceUntouched(): void
     {
         $date = $this->futureDate(2);
-        $this->enrollFace($this->employee->id, 0.5);
         (new AttendanceService(self::$pdo))->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             -6.2088,
             106.8456,
-            null,
+            $this->photoDataUrl(),
             $date . " 07:50:00"
         );
 

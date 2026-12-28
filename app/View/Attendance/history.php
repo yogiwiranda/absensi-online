@@ -54,9 +54,6 @@ declare(strict_types=1);
                 <dl class="mt-2 divide-y divide-slate-100">
                     <div class="kv"><dt>Clock In</dt><dd><?= e(formatTime($record->clockInAt)) ?><?= $record->clockInDistanceM !== null ? " · " . e((string) $record->clockInDistanceM) . " m" : "" ?></dd></div>
                     <div class="kv"><dt>Clock Out</dt><dd><?= e(formatTime($record->clockOutAt)) ?><?= $record->clockOutDistanceM !== null ? " · " . e((string) $record->clockOutDistanceM) . " m" : "" ?></dd></div>
-                    <?php if ($record->clockInFaceScore !== null): ?>
-                        <div class="kv"><dt>Skor Wajah</dt><dd>In <?= e((string) $record->clockInFaceScore) ?><?= $record->clockOutFaceScore !== null ? " / Out " . e((string) $record->clockOutFaceScore) : "" ?></dd></div>
-                    <?php endif; ?>
                 </dl>
                 <?php if ($record->clockInPhoto !== null || $record->clockOutPhoto !== null): ?>
                     <div class="mt-2 flex gap-2">

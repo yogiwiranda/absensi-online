@@ -118,8 +118,8 @@ class AttendanceRepository
     {
         $stmt = $this->pdo->prepare(
             "INSERT INTO attendances (employee_id, attendance_date, clock_in_at, clock_in_lat, clock_in_lng,
-                clock_in_distance_m, clock_in_photo, clock_in_face_score, status, notes)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                clock_in_distance_m, clock_in_photo, status, notes)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
         $stmt->execute([
             $data["employee_id"],
@@ -129,7 +129,6 @@ class AttendanceRepository
             $data["clock_in_lng"] ?? null,
             $data["clock_in_distance_m"] ?? null,
             $data["clock_in_photo"] ?? null,
-            $data["clock_in_face_score"] ?? null,
             $data["status"] ?? "hadir",
             $data["notes"] ?? null,
         ]);
@@ -142,7 +141,7 @@ class AttendanceRepository
     {
         $stmt = $this->pdo->prepare(
             "UPDATE attendances SET clock_out_at = ?, clock_out_lat = ?, clock_out_lng = ?,
-                clock_out_distance_m = ?, clock_out_photo = ?, clock_out_face_score = ?
+                clock_out_distance_m = ?, clock_out_photo = ?
              WHERE id = ?"
         );
         $stmt->execute([
@@ -151,7 +150,6 @@ class AttendanceRepository
             $data["clock_out_lng"] ?? null,
             $data["clock_out_distance_m"] ?? null,
             $data["clock_out_photo"] ?? null,
-            $data["clock_out_face_score"] ?? null,
             $id,
         ]);
     }

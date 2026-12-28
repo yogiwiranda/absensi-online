@@ -65,13 +65,11 @@ final class RoleScopeTest extends TestCase
         $date = $this->futureDate(1);
         $attendance = new AttendanceService(self::$pdo);
         foreach ([$empA, $empB] as $employee) {
-            $this->enrollFace($employee->id, 0.5);
             $attendance->clockIn(
                 $employee->id,
-                $this->descriptor(0.5),
                 -6.2088,
                 106.8456,
-                null,
+                $this->photoDataUrl(),
                 $date . " 07:50:00"
             );
         }

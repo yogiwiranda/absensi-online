@@ -24,7 +24,7 @@ $flash = Flasher::getFlash();
             <?= absIcon("camera", "h-8 w-8") ?>
         </div>
         <h1 class="mt-4 text-2xl font-extrabold tracking-tight text-slate-900"><?= e(APP_NAME) ?></h1>
-        <p class="mt-1 text-sm text-slate-500"><?= e($authHint ?? "Absensi mudah, verifikasi wajah & lokasi") ?></p>
+        <p class="mt-1 text-sm text-slate-500"><?= e($authHint ?? "Absensi mudah, foto & lokasi") ?></p>
     </div>
     <?php if ($flash !== null): ?>
         <div id="toastWrap" data-toast-src='<?= e(json_encode($flash)) ?>'></div>

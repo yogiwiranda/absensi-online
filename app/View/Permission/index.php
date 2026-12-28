@@ -65,15 +65,11 @@ $s = $settings;
                 <input class="input" id="late_tolerance_min" name="late_tolerance_min" type="number" inputmode="numeric" min="0" step="1" value="<?= e($s["late_tolerance_min"] ?? "15") ?>" required>
             </div>
             <div>
-                <label class="label" for="face_match_threshold">Threshold Wajah</label>
-                <input class="input" id="face_match_threshold" name="face_match_threshold" type="text" inputmode="decimal" value="<?= e($s["face_match_threshold"] ?? "0.6") ?>" required>
+                <label class="label" for="overtime_rate_per_hour">Tarif Lembur per Jam (Rp)</label>
+                <input class="input" id="overtime_rate_per_hour" name="overtime_rate_per_hour" type="number" inputmode="decimal" min="0" step="0.01" value="<?= e($s["overtime_rate_per_hour"] ?? "0") ?>" required>
             </div>
         </div>
-        <div>
-            <label class="label" for="overtime_rate_per_hour">Tarif Lembur per Jam (Rp)</label>
-            <input class="input" id="overtime_rate_per_hour" name="overtime_rate_per_hour" type="number" inputmode="decimal" min="0" step="0.01" value="<?= e($s["overtime_rate_per_hour"] ?? "0") ?>" required>
-            <p class="mt-1 text-xs text-slate-500">Nilai 0 berarti lembur belum dihitung sebagai upah tambahan. Threshold wajah: jarak Euclidean maksimal descriptor (semakin kecil semakin ketat).</p>
-        </div>
+        <p class="mt-1 text-xs text-slate-500">Tarif lembur 0 berarti lembur belum dihitung sebagai upah tambahan.</p>
         <label class="flex items-center gap-2 text-sm text-slate-700">
             <input type="checkbox" name="allow_registration" value="1" class="h-4 w-4 accent-teal-600"<?= ($s["allow_registration"] ?? "0") === "1" ? " checked" : "" ?>> Izinkan registrasi publik (akun baru tetap perlu aktivasi admin)
         </label>

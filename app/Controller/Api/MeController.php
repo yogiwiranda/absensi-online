@@ -31,7 +31,6 @@ class MeController extends ApiController
                 "name" => $employee->name,
                 "category" => $employee->category,
                 "is_active" => $employee->isActive,
-                "has_face_template" => $employee->hasFaceTemplate(),
             ],
             "client" => $client === null ? null : $this->client($client),
             "permissions" => $granted,

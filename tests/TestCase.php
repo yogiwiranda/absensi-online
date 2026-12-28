@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use PDO;
 use PHPUnit\Framework\TestCase as BaseTestCase;
+use Programmerkeren\AbsensiOnline\App\Image;
 use Programmerkeren\AbsensiOnline\Config\Database;
 use Programmerkeren\AbsensiOnline\Domain\Employee;
 use Programmerkeren\AbsensiOnline\Domain\User;
@@ -39,6 +40,8 @@ abstract class TestCase extends BaseTestCase
 
     protected function wipe(): void
     {
+        $this->deleteAttendancePhotos();
+
         foreach ([
             "DELETE FROM daily_payslips",
             "DELETE FROM payroll_periods",
@@ -60,6 +63,25 @@ abstract class TestCase extends BaseTestCase
 
         seedMasterData(self::$pdo);
         seedPermissions(self::$pdo);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->deleteAttendancePhotos();
+        parent::tearDown();
+    }
+
+    private function deleteAttendancePhotos(): void
+    {
+        $rows = self::$pdo->query("SELECT clock_in_photo, clock_out_photo FROM attendances")
+            ->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $row) {
+            foreach ($row as $path) {
+                if (is_string($path) && $path !== "") {
+                    Image::delete($path);
+                }
+            }
+        }
     }
 
     protected function defaultDivisionId(): int
@@ -89,10 +111,9 @@ abstract class TestCase extends BaseTestCase
         return (new UserRepository(self::$pdo))->create($name, $email, $hash, $role, $active);
     }
 
-    /** @return float[] */
-    protected function descriptor(float $value = 0.5): array
+    protected function photoDataUrl(): string
     {
-        return array_fill(0, 128, $value);
+        return "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=";
     }
 
     /** @param array<string,mixed> $overrides */
@@ -112,11 +133,6 @@ abstract class TestCase extends BaseTestCase
         ], $overrides);
 
         return (new EmployeeService(self::$pdo))->create($input);
-    }
-
-    protected function enrollFace(int $employeeId, ?float $value = 0.5): void
-    {
-        (new EmployeeService(self::$pdo))->enrollFace($employeeId, $this->descriptor($value ?? 0.5));
     }
 
     protected function futureDate(int $daysFromToday = 1): string

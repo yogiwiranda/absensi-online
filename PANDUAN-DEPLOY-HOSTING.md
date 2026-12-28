@@ -22,7 +22,7 @@ seluruh folder **di root zip** (tanpa folder pembungkus), tanpa `.env`, tests, l
    - Hostinger: biasanya `localhost` + user `uXXXXXXX_...`.
 
 Tabel **tidak perlu diimpor manual**. Saat domain pertama kali dibuka, `public/index.php`
-menjalankan self-heal: `migrateSchema()` (CREATE TABLE idempotent + ensureColumn),
+menjalankan self-heal: `migrateSchema()` (CREATE TABLE idempotent + ensureColumn/dropColumn),
 `seedMasterData()`, `seedPermissions()`, `seedAdminUser()`, dan `backfillEmployeesForUsers()`
 (membuat data karyawan untuk user lama yang belum tertaut, sekali saja). Cukup isi `.env` dengan benar lalu buka domain.
 
@@ -79,12 +79,11 @@ Semua pengaturan ada di menu **Pengaturan / Permissions** (`/permissions`) dan m
 - **Lokasi kantor**: `office_latitude`, `office_longitude` — ganti dari placeholder (-6.2088, 106.8456).
 - **Radius GPS**: `attendance_radius_m` (default 100 meter).
 - **Jam masuk & toleransi terlambat**: `work_start_time` (default 08:00), `late_tolerance_min` (default 15).
-- **Threshold verifikasi wajah**: `face_match_threshold` (default 0.6).
 - **Tarif lembur per jam**: `overtime_rate_per_hour` (default 0).
 - **Registrasi publik**: `allow_registration` (default nonaktif).
 - **Divisi**: kelola master divisi di menu **Divisi** (default: Umum, Keuangan, Produksi, Logistik).
   Divisi nonaktif tidak dapat dipilih untuk karyawan baru; divisi yang masih dipakai tidak dapat dihapus.
-- **Karyawan**: tambah karyawan (NIP dan divisi wajib) + enrollment wajah (kamera atau unggah foto) di menu Karyawan.
+- **Karyawan**: tambah karyawan (NIP dan divisi wajib) di menu Karyawan.
   Karyawan `harian` dihitung payroll; `tetap`/`kontrak` tetap bisa absensi & mengajukan cuti/lembur.
 - **Registrasi publik**: bila `allow_registration` diaktifkan, pendaftar mengisi akun + data karyawan (NIP, kategori, divisi)
   sekaligus; akun & karyawan dibuat nonaktif dan diaktifkan admin lewat menu Pengguna. Aktivasi/nonaktivasi akun
@@ -98,10 +97,10 @@ Semua pengaturan ada di menu **Pengaturan / Permissions** (`/permissions`) dan m
 
 - **HTTPS aktif** (InfinityFree: menu SSL/TLS → Let's Encrypt; Hostinger: aktifkan SSL di panel).
   Kamera (`getUserMedia`) dan GPS (`navigator.geolocation`) browser **hanya jalan di HTTPS**.
-  Tanpa HTTPS, absensi wajah/GPS tidak dapat digunakan di HP.
+  Tanpa HTTPS, kamera & GPS diblokir browser sehingga absensi tidak dapat digunakan di HP.
 - Ganti password superadmin default dan hapus/nonaktifkan akun uji yang tidak dipakai.
 - Folder harus writable untuk PHP (biasanya default 755 di shared hosting):
-  `storage/backups/`, `public/uploads/` (beserta subfolder `attendance`, `faces`, `leave` dibuat otomatis),
+  `storage/backups/`, `public/uploads/` (beserta subfolder `attendance`, `leave` dibuat otomatis),
   `app/Logs/`. Jika bermasalah, set permission folder ke `755` (file `644`) lewat File Manager.
 - `.env` tidak ikut zip dan dilindungi `.htaccess` root; jangan commit/unggah ke repo publik.
 - **API Client** (`/api-clients`): key `absk_...` hanya tampil sekali; simpan aman. API memakai header
@@ -126,7 +125,7 @@ Semua pengaturan ada di menu **Pengaturan / Permissions** (`/permissions`) dan m
 3. Upload & ekstrak zip baru menimpa file lama di docroot, **kecuali**:
    - `.env` (jangan ditimpa/ dihapus)
    - `storage/backups/` (data backup)
-   - `public/uploads/` (foto wajah & bukti absensi)
+   - `public/uploads/` (bukti absensi & lampiran pengajuan)
    - `app/Logs/` (log)
 4. Buka domain — self-heal menjalankan migrasi kolom/tabel baru dan seed permission secara idempotent.
 5. Cek versi terbaru di bagian profil pada sidebar/drawer menu (`vX.Y.Z`).
@@ -139,7 +138,7 @@ Semua pengaturan ada di menu **Pengaturan / Permissions** (`/permissions`) dan m
 | Halaman putih / 500 tanpa detail | Set `.env` `APP_DEBUG=true` sementara, buka lagi, cek `app/Logs/app-*.log`, lalu kembalikan `APP_DEBUG=false`. |
 | Koneksi DB gagal | Cek `DB_HOST` (InfinityFree bukan `localhost`), nama DB, user, pass di panel. Pastikan database sudah dibuat. |
 | 403 di `/docs/` atau aset | Pastikan `public/docs/` ikut terunggah dan `absensi-openapi.json` ada di root (dibaca route `/openapi`). |
-| Kamera/GPS tidak jalan di HP | Pastikan akses via `https://` (bukan `http://`), izin kamera & lokasi diberikan; gunakan Chrome/Safari terbaru. Fallback: unggah foto + isi koordinat manual di halaman dev (validasi tetap server-side). |
+| Kamera/GPS tidak jalan di HP | Pastikan akses via `https://` (bukan `http://`), izin kamera & lokasi diberikan; gunakan Chrome/Safari terbaru. Tidak ada fallback upload foto atau isian koordinat manual — absensi web wajib memakai kamera & GPS perangkat. |
 | Tidak bisa login setelah ganti password | Reset via database atau buat ulang admin dengan `php scripts/seed.php` di lingkungan lokal; di hosting hubungi admin DB. |
 | File `.env` / `.htaccess` hilang saat upload | File titik tersembunyi tidak terlihat di File Manager; aktifkan opsi tampilkan file tersembunyi atau ekstrak zip langsung di hosting. |
 
