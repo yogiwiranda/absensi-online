@@ -4,6 +4,35 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.4.0] - 2026-12-28
+
+### Added
+- Kompres foto absensi baru ke **WebP** (maks sisi panjang 1280 px tanpa upscale, kualitas 80; guard >25 MP,
+  fallback JPEG kualitas 78 bila `imagewebp` tidak tersedia/gagal); foto lama tetap format aslinya.
+- Arsip otomatis foto absensi berumur >`photo_archive_days` (default 90, rentang 7–3650 hari) ke **Backblaze B2**
+  bucket private memakai Native API v3 via cURL tanpa SDK: `B2Client` (auth v3 fallback v4/top-level, upload raw
+  binary + `X-Bz-Content-Sha1`, verifikasi `fileId`/`contentLength`/`contentSha1`, retry auth 401 sekali & upload
+  5xx/timeout maks 3x dengan URL upload baru, URL unduh bertoken singkat, tes koneksi non-destruktif) dan
+  `PhotoArchiveService` (batch maks 50 file / 10 dtk auto, berhenti setelah 5 gagal beruntun, file lokal dihapus
+  hanya setelah upload terverifikasi; gagal upload = file lokal utuh + flag arsip NULL).
+- Kolom `attendances.clock_in_cloud_at` & `clock_out_cloud_at` (migrasi idempotent via `ensureColumn`); setting
+  `photo_archive_enabled` (default nonaktif), `photo_archive_days` (default 90), `photo_archive_last_run`.
+- Kredensial B2 hanya di `.env` (`B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_BUCKET_NAME`, `B2_BUCKET_ID`, opsional
+  `B2_AUTH_BASE_URL` untuk mock) — tidak ikut dump SQL/zip backup.
+- Menu **Backup** (`/settings/backup`): kartu arsip foto (status, pending/terarsip, cutoff, simpan pengaturan,
+  tes koneksi B2, jalankan sekarang) + handler `POST /settings/backup/archive/settings|test|run` (permission
+  `backup.manage`).
+- Route foto terproteksi `GET /attendances/{id}/photo/(in|out)` (pemilik atau `attendance.manage`): sajikan file
+  lokal (`Content-Type` sesuai ekstensi, `Cache-Control: private`, `X-Content-Type-Options: nosniff`) atau redirect
+  ke URL unduh B2 bertoken (TTL 300 dtk, `Referrer-Policy: no-referrer`); riwayat absensi memakai route ini.
+- Auto arsip lazy harian di boot (sebelum auto backup, `flock`, diam bila nonaktif/tanpa kredensial); JS kamera
+  membatasi canvas maks 1280 px sebelum `toDataURL`.
+- Test baru `ImageWebpTest`, `B2ClientTest`, `PhotoArchiveTest` — total suite menjadi 195 test, 1075 assertion.
+
+### Changed
+- Dokumentasi (`.env.example`, `PANDUAN-DEPLOY-HOSTING.md` termasuk setup bucket/key/capabilities/lifecycle B2,
+  `README.md`, `AGENTS.md`, `docs/logika-bisnis.puml`) dan spesifikasi OpenAPI dinaikkan ke 1.2.2.
+
 ## [1.3.1] - 2026-12-28
 
 ### Fixed

@@ -152,24 +152,27 @@ Tabel: `users` (`email` UNIQUE VARCHAR 254, role `superadmin/admin/user`, `is_ac
 
 ## Work State
 
-**Rilis v1.3.1 selesai (2026-12-28).** Bug fix issue #13 terimplementasi & teruji:
-slip gaji periode `draft` tidak lagi terlihat oleh role `user`/non-manager (daftar `/payslips`, detail,
-PDF, dan API v1 hanya periode `final`; akses langsung draft → 403 pesan masih draft; serializer API
-menambah `period_status`; admin/pengelola payroll tetap melihat semua status).
-Verifikasi: `php -l` 0 error; **PHPUnit lulus 167 test, 910 assertion**; Redocly lint 0 error/0 warning
-(spec 1.2.1); smoke web + API di prod dengan data sementara (user daftar hanya final, draft detail/PDF 403,
-final detail/PDF 200, admin tetap lihat draft, API user final-only + draft 403, API admin semua status)
-lulus dan data smoke sudah dibersihkan.
-Workflow GitHub: issue #13 → branch `fix/slip-draft-hanya-final` → PR #14 → merge squash `106431c`
-di `main` → branch lokal/remote dihapus → bump `APP_VERSION` 1.3.1 + CHANGELOG + tag/release `v1.3.1`.
-**Build deploy terverifikasi:** `php scripts/build-deploy.php` → `Desktop/absensi-online-v1.3.1-deploy.zip`
-(1372 file, 6.564.828 byte, 0 BOM tersisa, semua self-verify lulus).
+**Rilis v1.4.0 selesai (2026-12-28).** Fitur issue #15 terimplementasi & teruji:
+foto absensi baru dikompres ke **WebP** (maks 1280 px, kualitas 80, fallback JPEG), arsip otomatis foto
+>90 hari ke **Backblaze B2** (Native API v3 cURL tanpa SDK; kredensial hanya `.env`; file lokal dihapus
+hanya setelah upload terverifikasi; gagal upload = lokal utuh), menu Backup kartu arsip B2, dan route foto
+terproteksi (`/attendances/{id}/photo/(in|out)`) yang menyajikan lokal atau redirect URL unduh B2 bertoken.
+Verifikasi: `php -l` 0 error; **PHPUnit lulus 195 test, 1075 assertion**; Redocly lint 0 error/0 warning
+(spec 1.2.2); smoke CLI + HTTP dengan mock B2 lokal via cURL nyata (WebP 1600x1200 JPEG 192.260 byte →
+WebP 10.254 byte 1280x960; 2 upload raw WebP + SHA1 ke mock, file lokal terhapus, cloud_at terisi; upload
+gagal ke port tertutup → lokal utuh + flag NULL; unauth 302 `/login`; pemilik 200 `image/webp`; pengguna
+lain 403; admin 200; setelah diarsipkan 302 ke URL mock + `Referrer-Policy: no-referrer`; `/settings/backup`
+200 memuat kartu Backblaze; `/openapi` 1.2.2) semua lulus dan data smoke prod sudah dibersihkan.
+Workflow GitHub: issue #15 → branch `feat/webp-arsip-foto-b2` → PR #16 → merge squash `ef1ffd6`
+di `main` → branch lokal/remote dihapus → bump `APP_VERSION` 1.4.0 + CHANGELOG + tag/release `v1.4.0`.
+**Build deploy terverifikasi:** `php scripts/build-deploy.php` → `Desktop/absensi-online-v1.4.0-deploy.zip`
+(1375 file, 6.578.397 byte, 0 BOM tersisa, semua self-verify lulus).
 
 ## Next Move (opsional / menunggu keputusan user):
 
-- Operasional hosting mengikuti `PANDUAN-DEPLOY-HOSTING.md` (ekstrak zip v1.3.1 ke `htdocs`, isi `.env`,
-  buka domain — boot menjalankan migrasi + seed + backfill karyawan otomatis; login
-  `admin@local.com`/`admin123`, ganti password, atur koordinat/radius/jam masuk, aktifkan HTTPS
-  untuk kamera/GPS).
+- Operasional hosting mengikuti `PANDUAN-DEPLOY-HOSTING.md` (ekstrak zip v1.4.0 ke `htdocs`, isi `.env`
+  termasuk kredensial B2 bila arsip foto diaktifkan, buka domain — boot menjalankan migrasi + seed + backfill
+  karyawan otomatis; login `admin@local.com`/`admin123`, ganti password, atur koordinat/radius/jam masuk,
+  aktifkan HTTPS untuk kamera/GPS, lalu aktifkan arsip foto di menu Backup setelah Tes Koneksi B2 sukses).
 - Fitur lanjutan opsional: ekspor rekap Excel (PhpSpreadsheet sudah terpasang), dark mode, atau penyesuaian
   kebijakan cuti berbayar bila dibutuhkan.
