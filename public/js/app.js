@@ -21,13 +21,120 @@
 
   window.absToast = showToast;
 
+  var FLASH_TITLES = {
+    success: "Berhasil",
+    danger: "Gagal",
+    warning: "Perhatian",
+    info: "Informasi"
+  };
+
+  var FLASH_ICONS = {
+    success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-6 w-6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>',
+    danger: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-6 w-6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 9.75l4.5 4.5m0-4.5-4.5 4.5M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"/></svg>',
+    warning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-6 w-6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z"/></svg>',
+    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="h-6 w-6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z"/></svg>'
+  };
+
+  var FLASH_ICON_CLASSES = {
+    success: "flash-modal-icon flash-modal-icon-success",
+    danger: "flash-modal-icon flash-modal-icon-danger",
+    warning: "flash-modal-icon flash-modal-icon-warning",
+    info: "flash-modal-icon flash-modal-icon-info"
+  };
+
+  var flashModalState = null;
+
+  function closeFlashModal() {
+    var state = flashModalState;
+    if (!state || state.closing) return;
+    state.closing = true;
+    window.clearTimeout(state.timer);
+    document.removeEventListener("keydown", state.onKeydown);
+    state.mask.classList.remove("is-shown");
+    window.setTimeout(function () {
+      state.mask.remove();
+      if (flashModalState === state) {
+        flashModalState = null;
+        document.body.style.overflow = state.previousOverflow;
+        if (state.previousFocus && typeof state.previousFocus.focus === "function") {
+          state.previousFocus.focus();
+        }
+      }
+    }, 220);
+  }
+
+  function showFlashModal(message, type) {
+    var allowed = ["success", "danger", "warning", "info"];
+    var normalized = allowed.indexOf(type) !== -1 ? type : "info";
+
+    if (flashModalState) {
+      var old = flashModalState;
+      window.clearTimeout(old.timer);
+      document.removeEventListener("keydown", old.onKeydown);
+      old.mask.remove();
+      flashModalState = null;
+      document.body.style.overflow = old.previousOverflow;
+    }
+
+    var previousFocus = document.activeElement;
+    var previousOverflow = document.body.style.overflow;
+    var modalId = "flashModal" + Date.now();
+
+    var mask = document.createElement("div");
+    mask.className = "flash-modal-mask";
+    mask.setAttribute("role", "alertdialog");
+    mask.setAttribute("aria-modal", "true");
+    mask.setAttribute("aria-labelledby", modalId + "Title");
+    mask.setAttribute("aria-describedby", modalId + "Message");
+    mask.innerHTML =
+      '<div class="flash-modal-card">' +
+      '<div class="' + FLASH_ICON_CLASSES[normalized] + '">' + FLASH_ICONS[normalized] + "</div>" +
+      '<p id="' + modalId + 'Title" class="mt-3 text-base font-bold text-slate-900"></p>' +
+      '<p id="' + modalId + 'Message" class="mt-1 text-sm leading-relaxed text-slate-600"></p>' +
+      '<button type="button" class="btn btn-primary mt-5 w-full" data-flash-close>Tutup</button>' +
+      "</div>";
+    mask.querySelector("#" + modalId + "Title").textContent = FLASH_TITLES[normalized];
+    mask.querySelector("#" + modalId + "Message").textContent = message;
+
+    var state = {
+      mask: mask,
+      timer: 0,
+      closing: false,
+      onKeydown: function (event) {
+        if (event.key === "Escape") closeFlashModal();
+      },
+      previousOverflow: previousOverflow,
+      previousFocus: previousFocus
+    };
+
+    document.body.appendChild(mask);
+    document.body.style.overflow = "hidden";
+    flashModalState = state;
+
+    document.addEventListener("keydown", state.onKeydown);
+    mask.addEventListener("click", function (event) {
+      if (event.target === mask) closeFlashModal();
+    });
+    mask.querySelector("[data-flash-close]").addEventListener("click", closeFlashModal);
+
+    window.requestAnimationFrame(function () {
+      if (flashModalState === state) {
+        mask.classList.add("is-shown");
+        var closeButton = mask.querySelector("[data-flash-close]");
+        if (closeButton) closeButton.focus();
+      }
+    });
+
+    state.timer = window.setTimeout(closeFlashModal, 4000);
+  }
+
   function initFlash() {
     var wrap = document.querySelector("[data-toast-src]");
     if (!wrap) return;
     try {
       var payload = JSON.parse(wrap.getAttribute("data-toast-src"));
       if (payload && payload.message) {
-        showToast(payload.message, payload.type || "success");
+        showFlashModal(payload.message, payload.type || "success");
       }
     } catch (err) {
       // abaikan payload rusak
