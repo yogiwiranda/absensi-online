@@ -86,6 +86,18 @@ class PayrollController
         View::redirect("/payroll/" . (int) $id);
     }
 
+    public function delete(int|string $id): void
+    {
+        try {
+            (new PayrollService())->deletePeriod((int) $id);
+            Flasher::flash("Periode penggajian draft beserta seluruh slipnya berhasil dihapus.", "success");
+        } catch (ValidationException $exception) {
+            Flasher::flash($exception->getMessage(), "danger");
+        }
+
+        View::redirect("/payroll");
+    }
+
     public function slips(): void
     {
         $pdo = Database::getConnection(Database::defaultEnv());
@@ -98,6 +110,9 @@ class PayrollController
             $slips = $service->allSlips();
         } else {
             $employee = (new EmployeeRepository($pdo))->findByUserId($user->id);
+            if ($employee !== null) {
+                $service->markFinalSlipsSeenForEmployee($employee->id);
+            }
             $slips = $employee !== null ? $service->slipsForEmployee($employee->id, "final") : [];
         }
 

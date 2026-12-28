@@ -10,7 +10,7 @@ use Programmerkeren\AbsensiOnline\Service\PermissionService;
 use Programmerkeren\AbsensiOnline\Service\SettingService;
 
 if (!function_exists("ensureColumn")) {
-    function ensureColumn(PDO $pdo, string $table, string $column, string $definition): void
+    function ensureColumn(PDO $pdo, string $table, string $column, string $definition): bool
     {
         $stmt = $pdo->prepare(
             "SELECT COUNT(*) FROM information_schema.COLUMNS
@@ -19,7 +19,11 @@ if (!function_exists("ensureColumn")) {
         $stmt->execute([$table, $column]);
         if ((int) $stmt->fetchColumn() === 0) {
             $pdo->exec("ALTER TABLE `" . $table . "` ADD COLUMN `" . $column . "` " . $definition);
+
+            return true;
         }
+
+        return false;
     }
 }
 
@@ -231,6 +235,7 @@ if (!function_exists("migrateSchema")) {
                 reviewed_by INT UNSIGNED NULL,
                 reviewed_at DATETIME NULL,
                 review_note VARCHAR(500) NULL,
+                result_seen_at DATETIME NULL,
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 PRIMARY KEY (id),
@@ -252,6 +257,7 @@ if (!function_exists("migrateSchema")) {
                 reviewed_by INT UNSIGNED NULL,
                 reviewed_at DATETIME NULL,
                 review_note VARCHAR(255) NULL,
+                result_seen_at DATETIME NULL,
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 PRIMARY KEY (id),
@@ -290,6 +296,7 @@ if (!function_exists("migrateSchema")) {
                 deduction DECIMAL(14,2) NOT NULL DEFAULT 0.00,
                 take_home_pay DECIMAL(14,2) NOT NULL DEFAULT 0.00,
                 details LONGTEXT NULL,
+                seen_at DATETIME NULL,
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
                 PRIMARY KEY (id),
@@ -315,6 +322,18 @@ if (!function_exists("migrateSchema")) {
         ensureColumn($pdo, "attendances", "clock_in_cloud_at", "DATETIME NULL AFTER clock_out_photo");
         ensureColumn($pdo, "attendances", "clock_out_cloud_at", "DATETIME NULL AFTER clock_in_cloud_at");
         ensureColumn($pdo, "daily_payslips", "details", "LONGTEXT NULL AFTER take_home_pay");
+        if (ensureColumn($pdo, "leave_requests", "result_seen_at", "DATETIME NULL AFTER review_note")) {
+            $pdo->exec("UPDATE leave_requests SET result_seen_at = COALESCE(reviewed_at, NOW())
+                WHERE status IN ('approved','rejected') AND result_seen_at IS NULL");
+        }
+        if (ensureColumn($pdo, "overtime_requests", "result_seen_at", "DATETIME NULL AFTER review_note")) {
+            $pdo->exec("UPDATE overtime_requests SET result_seen_at = COALESCE(reviewed_at, NOW())
+                WHERE status IN ('approved','rejected') AND result_seen_at IS NULL");
+        }
+        if (ensureColumn($pdo, "daily_payslips", "seen_at", "DATETIME NULL AFTER details")) {
+            $pdo->exec("UPDATE daily_payslips d JOIN payroll_periods p ON p.id = d.period_id
+                SET d.seen_at = NOW() WHERE p.status = 'final' AND d.seen_at IS NULL");
+        }
 
         // Hapus fitur verifikasi/template wajah (migrasi upgrade aman & idempotent).
         dropColumn($pdo, "employees", "face_descriptor");

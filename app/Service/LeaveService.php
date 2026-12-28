@@ -43,6 +43,21 @@ class LeaveService
         return $this->repository->findById($id);
     }
 
+    public function countPending(): int
+    {
+        return $this->repository->countPending();
+    }
+
+    public function countUnreadResultsForEmployee(int $employeeId): int
+    {
+        return $this->repository->countUnreadResultsForEmployee($employeeId);
+    }
+
+    public function markResultsSeenForEmployee(int $employeeId): void
+    {
+        $this->repository->markResultsSeenForEmployee($employeeId);
+    }
+
     public function create(
         int $employeeId,
         string $type,

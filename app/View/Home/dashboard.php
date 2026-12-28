@@ -5,17 +5,20 @@ declare(strict_types=1);
 use Programmerkeren\AbsensiOnline\Domain\Employee;
 
 $tiles = [];
+$badgeFor = static fn (string $key): int => (int) ($tileBadges[$key] ?? 0);
 if (!empty($canClock)) {
     $tiles[] = ["href" => "/attendance", "icon" => "camera", "label" => "Absensi"];
 }
 $tiles[] = ["href" => "/attendances", "icon" => "list", "label" => "Riwayat"];
 if (!empty($canViewLeaves)) {
-    $tiles[] = ["href" => "/leaves", "icon" => "calendar", "label" => "Cuti/Izin"];
+    $tiles[] = ["href" => "/leaves", "icon" => "calendar", "label" => "Cuti/Izin", "badge" => $badgeFor("leaves")];
 }
 if (!empty($canViewOvertimes)) {
-    $tiles[] = ["href" => "/overtimes", "icon" => "clock", "label" => "Lembur"];
+    $tiles[] = ["href" => "/overtimes", "icon" => "clock", "label" => "Lembur", "badge" => $badgeFor("overtimes")];
 }
-$tiles[] = ["href" => "/payslips", "icon" => "receipt", "label" => "Slip Gaji"];
+if (!empty($canViewPayslips)) {
+    $tiles[] = ["href" => "/payslips", "icon" => "receipt", "label" => "Slip Gaji", "badge" => $badgeFor("payslips")];
+}
 if (!empty($canManageEmployees)) {
     $tiles[] = ["href" => "/employees", "icon" => "users", "label" => "Karyawan"];
 }
@@ -81,7 +84,12 @@ if (!empty($canViewReports)) {
     <div class="grid grid-cols-4 gap-2">
         <?php foreach ($tiles as $tile): ?>
             <a class="menu-tile" href="<?= e($tile["href"]) ?>">
-                <span class="grid h-10 w-10 place-items-center rounded-xl bg-teal-50 text-teal-600"><?= absIcon($tile["icon"], "h-5 w-5") ?></span>
+                <span class="relative inline-flex">
+                    <span class="grid h-10 w-10 place-items-center rounded-xl bg-teal-50 text-teal-600"><?= absIcon($tile["icon"], "h-5 w-5") ?></span>
+                    <?php if (($tile["badge"] ?? 0) > 0): ?>
+                        <span class="nav-count-badge"><?= ($tile["badge"] ?? 0) > 99 ? "99+" : (int) $tile["badge"] ?></span>
+                    <?php endif; ?>
+                </span>
                 <span class="leading-tight"><?= e($tile["label"]) ?></span>
             </a>
         <?php endforeach; ?>

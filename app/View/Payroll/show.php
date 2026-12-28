@@ -12,7 +12,14 @@ $finalizeIssues = $finalizeIssues ?? [];
             <h3 class="card-title"><?= e(formatDate($period->startDate)) ?> — <?= e(formatDate($period->endDate)) ?></h3>
             <p class="card-sub">Dibuat <?= e(formatDate($period->generatedAt)) ?><?= $period->generatorName ? " oleh " . e($period->generatorName) : "" ?></p>
         </div>
-        <?= statusBadge($period->status) ?>
+        <div class="flex shrink-0 items-center gap-1.5">
+            <?= statusBadge($period->status) ?>
+            <?php if ($period->status === "draft"): ?>
+                <form method="post" action="/payroll/<?= (int) $period->id ?>/delete" class="inline">
+                    <button type="submit" class="btn btn-danger btn-sm" data-confirm="Hapus periode draft ini beserta seluruh slip di dalamnya? Tindakan ini tidak dapat dibatalkan."><?= absIcon("trash", "h-3.5 w-3.5") ?> Hapus</button>
+                </form>
+            <?php endif; ?>
+        </div>
     </div>
     <div class="mt-3 flex flex-wrap gap-2">
         <?php if ($slips !== []): ?>
