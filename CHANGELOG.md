@@ -4,6 +4,25 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.5.0] - 2026-12-28
+
+### Added
+- Hapus periode payroll berstatus **draft** beserta seluruh slipnya lewat tombol Hapus di daftar `/payroll` dan
+  header detail `/payroll/{id}` (`POST /payroll/{id}/delete`, permission `payroll.generate`); periode `final`
+  selalu ditolak, penghapusan berjalan dalam transaksi setelah `SELECT ... FOR UPDATE`, dan tidak menyentuh data
+  absensi/karyawan/upah/lembur.
+- Badge jumlah notifikasi pada tile Menu dashboard: Cuti/Izin & Lembur (approver menghitung `pending`; karyawan
+  menghitung pengajuan miliknya berstatus `approved`/`rejected` yang belum dibaca), serta Slip Gaji (karyawan
+  menghitung slip periode `final` miliknya yang belum dibaca); badge tersembunyi bila 0 dan tampil `99+` bila >99.
+- Penanda baca: kolom `leave_requests.result_seen_at`, `overtime_requests.result_seen_at`, dan
+  `daily_payslips.seen_at` (migrasi idempotent via `ensureColumn` yang kini mengembalikan `bool`; backfill sekali
+  untuk data lama berstatus selesai/final); membuka daftar Pengajuan/Slip menandai data terkait sebagai dibaca,
+  dan review pengajuan mereset `result_seen_at = NULL`.
+- Test baru `PayrollDeleteDraftTest` dan `DashboardNotificationTest` — total suite menjadi 213 test, 1189 assertion.
+
+### Changed
+- Tile Slip Gaji di dashboard hanya tampil bila pengguna memiliki permission `payroll.view`.
+
 ## [1.4.0] - 2026-12-28
 
 ### Added
