@@ -207,6 +207,8 @@ if (!function_exists("migrateSchema")) {
                 clock_out_distance_m INT NULL,
                 clock_in_photo VARCHAR(255) NULL,
                 clock_out_photo VARCHAR(255) NULL,
+                clock_in_cloud_at DATETIME NULL,
+                clock_out_cloud_at DATETIME NULL,
                 status ENUM('hadir','terlambat','cuti','izin','sakit','alpha') NOT NULL DEFAULT 'hadir',
                 notes VARCHAR(255) NULL,
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -310,6 +312,8 @@ if (!function_exists("migrateSchema")) {
         ensureIndex($pdo, "employees", "idx_employees_division", "KEY idx_employees_division (division_id)");
         ensureForeignKey($pdo, "employees", "fk_employees_division", "FOREIGN KEY (division_id) REFERENCES divisions (id) ON DELETE SET NULL");
         ensureColumn($pdo, "attendances", "clock_out_photo", "VARCHAR(255) NULL AFTER clock_out_distance_m");
+        ensureColumn($pdo, "attendances", "clock_in_cloud_at", "DATETIME NULL AFTER clock_out_photo");
+        ensureColumn($pdo, "attendances", "clock_out_cloud_at", "DATETIME NULL AFTER clock_in_cloud_at");
         ensureColumn($pdo, "daily_payslips", "details", "LONGTEXT NULL AFTER take_home_pay");
 
         // Hapus fitur verifikasi/template wajah (migrasi upgrade aman & idempotent).

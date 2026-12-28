@@ -7,6 +7,7 @@
     "require": {
         "php": ">=8.3",
         "ext-pdo": "*",
+        "ext-curl": "*",
         "ext-gd": "*",
         "ext-mbstring": "*",
         "ext-zip": "*",
@@ -24,6 +25,7 @@
         },
         "files": [
             "config/app.php",
+            "config/b2.php",
             "config/database.php"
         ]
     },

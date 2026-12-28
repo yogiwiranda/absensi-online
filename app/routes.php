@@ -48,6 +48,7 @@ Router::get("/attendance", [AttendanceController::class, "index"], [MustLogin::c
 Router::post("/attendance/clock-in", [AttendanceController::class, "clockIn"], [MustLogin::class, [MustPermission::class, "attendance.clock"]]);
 Router::post("/attendance/clock-out", [AttendanceController::class, "clockOut"], [MustLogin::class, [MustPermission::class, "attendance.clock"]]);
 Router::get("/attendances", [AttendanceController::class, "history"], [MustLogin::class, [MustPermission::class, "attendance.view"]]);
+Router::get("/attendances/(\d+)/photo/(in|out)", [AttendanceController::class, "photo"], [MustLogin::class, [MustPermission::class, "attendance.view"]]);
 
 // ---------- Divisi ----------
 Router::get("/divisions", [DivisionController::class, "index"], [MustLogin::class, [MustPermission::class, "employee.manage"]]);
@@ -130,6 +131,9 @@ Router::post("/settings/backup/run", [BackupController::class, "run"], [MustLogi
 Router::post("/settings/backup/restore", [BackupController::class, "restore"], [MustLogin::class, [MustPermission::class, "backup.manage"]]);
 Router::post("/settings/backup/delete", [BackupController::class, "delete"], [MustLogin::class, [MustPermission::class, "backup.manage"]]);
 Router::post("/settings/backup/toggle-auto", [BackupController::class, "toggleAuto"], [MustLogin::class, [MustPermission::class, "backup.manage"]]);
+Router::post("/settings/backup/archive/settings", [BackupController::class, "saveArchiveSettings"], [MustLogin::class, [MustPermission::class, "backup.manage"]]);
+Router::post("/settings/backup/archive/test", [BackupController::class, "testArchiveConnection"], [MustLogin::class, [MustPermission::class, "backup.manage"]]);
+Router::post("/settings/backup/archive/run", [BackupController::class, "runArchive"], [MustLogin::class, [MustPermission::class, "backup.manage"]]);
 
 // ---------- Dokumentasi API ----------
 Router::get("/openapi", [DocsController::class, "spec"]);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Programmerkeren\AbsensiOnline\Repository;
 
+use InvalidArgumentException;
 use PDO;
 use Programmerkeren\AbsensiOnline\Domain\Attendance;
 
@@ -161,6 +162,80 @@ class AttendanceRepository
              ON DUPLICATE KEY UPDATE status = VALUES(status), notes = VALUES(notes)"
         );
         $stmt->execute([$employeeId, $date, $status, $note]);
+    }
+
+    /**
+     * @return array{employee_id:int,clock_in_photo:?string,clock_out_photo:?string,clock_in_cloud_at:?string,clock_out_cloud_at:?string}|null
+     */
+    public function findPhotoState(int $id): ?array
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT employee_id, clock_in_photo, clock_out_photo, clock_in_cloud_at, clock_out_cloud_at
+             FROM attendances WHERE id = ?"
+        );
+        $stmt->execute([$id]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row === false ? null : $row;
+    }
+
+    /**
+     * @return array<int,array<string,mixed>>
+     */
+    public function findArchiveCandidates(string $cutoffDate, int $limit = 50): array
+    {
+        $limit = max(1, $limit);
+        $stmt = $this->pdo->prepare(
+            "SELECT id, attendance_date, clock_in_photo, clock_out_photo, clock_in_cloud_at, clock_out_cloud_at
+             FROM attendances
+             WHERE attendance_date < ?
+               AND ((clock_in_photo IS NOT NULL AND clock_in_cloud_at IS NULL)
+                 OR (clock_out_photo IS NOT NULL AND clock_out_cloud_at IS NULL))
+             ORDER BY attendance_date ASC, id ASC
+             LIMIT " . $limit
+        );
+        $stmt->execute([$cutoffDate]);
+
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public function markPhotoCloudArchived(int $attendanceId, string $side, string $photoPath, string $archivedAt): bool
+    {
+        $column = match ($side) {
+            "in" => "clock_in_cloud_at",
+            "out" => "clock_out_cloud_at",
+            default => throw new InvalidArgumentException("Sisi foto tidak valid: " . $side),
+        };
+        $photoColumn = $side === "in" ? "clock_in_photo" : "clock_out_photo";
+
+        $stmt = $this->pdo->prepare(
+            "UPDATE attendances SET " . $column . " = ?
+             WHERE id = ? AND " . $photoColumn . " = ? AND " . $column . " IS NULL"
+        );
+        $stmt->execute([$archivedAt, $attendanceId, $photoPath]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    public function countPendingArchivePhotos(string $cutoffDate): int
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT COALESCE(SUM(CASE WHEN clock_in_photo IS NOT NULL AND clock_in_cloud_at IS NULL THEN 1 ELSE 0 END), 0)
+                  + COALESCE(SUM(CASE WHEN clock_out_photo IS NOT NULL AND clock_out_cloud_at IS NULL THEN 1 ELSE 0 END), 0)
+             FROM attendances WHERE attendance_date < ?"
+        );
+        $stmt->execute([$cutoffDate]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function countArchivedPhotos(): int
+    {
+        return (int) $this->pdo->query(
+            "SELECT COALESCE(SUM(CASE WHEN clock_in_cloud_at IS NOT NULL THEN 1 ELSE 0 END), 0)
+                  + COALESCE(SUM(CASE WHEN clock_out_cloud_at IS NOT NULL THEN 1 ELSE 0 END), 0)
+             FROM attendances"
+        )->fetchColumn();
     }
 
     public function deleteAll(): void
