@@ -4,6 +4,12 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.2.1] - 2026-12-26
+
+### Fixed
+- Posisi toast notifikasi flash kini tampil di bawah topbar dan memperhitungkan area aman perangkat mobile
+  dengan `top: calc(env(safe-area-inset-top, 0px) + 4.5rem)`, sehingga tidak lagi mepet atau menutupi topbar.
+
 ## [1.2.0] - 2026-12-26
 
 ### Added
