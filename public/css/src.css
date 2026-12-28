@@ -132,6 +132,39 @@
   .toast-info {
     @apply bg-slate-800 text-white;
   }
+  .flash-modal-mask {
+    @apply fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/50 p-6;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+  .flash-modal-mask.is-shown {
+    opacity: 1;
+  }
+  .flash-modal-card {
+    @apply w-full max-w-xs rounded-2xl bg-white p-5 text-center shadow-2xl;
+    opacity: 0;
+    transform: translateY(-16px) scale(0.96);
+    transition: opacity 0.2s ease, transform 0.2s ease-out;
+  }
+  .flash-modal-mask.is-shown .flash-modal-card {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  .flash-modal-icon {
+    @apply mx-auto grid h-12 w-12 place-items-center rounded-full;
+  }
+  .flash-modal-icon-success {
+    @apply bg-emerald-100 text-emerald-600;
+  }
+  .flash-modal-icon-danger {
+    @apply bg-red-100 text-red-600;
+  }
+  .flash-modal-icon-warning {
+    @apply bg-amber-100 text-amber-600;
+  }
+  .flash-modal-icon-info {
+    @apply bg-sky-100 text-sky-600;
+  }
   .modal-mask {
     @apply fixed inset-0 z-[70] grid place-items-center bg-slate-900/50 p-6;
   }
