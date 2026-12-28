@@ -72,10 +72,18 @@ final class RoleScopeTest extends TestCase
                 $this->photoDataUrl(),
                 $date . " 07:50:00"
             );
+            $attendance->clockOut(
+                $employee->id,
+                -6.2088,
+                106.8456,
+                $this->photoDataUrl(),
+                $date . " 17:00:00"
+            );
         }
 
         $payroll = new PayrollService(self::$pdo);
         $period = $payroll->generate($date, $date, $this->adminId());
+        $payroll->setStatus($period->id, "final");
         $slipA = $payroll->slipsForPeriod($period->id, $empA->id)[0];
         $slipB = $payroll->slipsForPeriod($period->id, $empB->id)[0];
 
@@ -87,6 +95,33 @@ final class RoleScopeTest extends TestCase
             "slipA" => $slipA,
             "slipB" => $slipB,
             "periodId" => $period->id,
+        ];
+    }
+
+    /**
+     * @param Employee[] $employees
+     * @return array{periodId: int, slipA: DailyPayslip, slipB: DailyPayslip}
+     */
+    private function createDraftPeriod(array $employees, string $date): array
+    {
+        $attendance = new AttendanceService(self::$pdo);
+        foreach ($employees as $employee) {
+            $attendance->clockIn(
+                $employee->id,
+                -6.2088,
+                106.8456,
+                $this->photoDataUrl(),
+                $date . " 07:50:00"
+            );
+        }
+
+        $payroll = new PayrollService(self::$pdo);
+        $period = $payroll->generate($date, $date, $this->adminId());
+
+        return [
+            "periodId" => $period->id,
+            "slipA" => $payroll->slipsForPeriod($period->id, $employees[0]->id)[0],
+            "slipB" => $payroll->slipsForPeriod($period->id, $employees[1]->id)[0],
         ];
     }
 
@@ -181,6 +216,81 @@ final class RoleScopeTest extends TestCase
         $detailB = $this->visit("/payslips/" . $data["slipB"]->id);
         $this->assertStringNotContainsString("tidak berhak", $detailB);
         $this->assertStringContainsString("Karyawan B", $detailB);
+    }
+
+    public function testUserOnlySeesFinalSlipsInList(): void
+    {
+        $data = $this->scenario();
+        $draft = $this->createDraftPeriod([$data["empA"], $data["empB"]], $this->futureDate(60));
+        $this->assertNotSame($data["slipA"]->slipNumber(), $draft["slipA"]->slipNumber());
+
+        $this->loginAs($data["userA"]);
+        $html = $this->visit("/payslips");
+        $this->assertStringContainsString($data["slipA"]->slipNumber(), $html);
+        $this->assertStringNotContainsString($draft["slipA"]->slipNumber(), $html);
+        $this->assertStringNotContainsString("Karyawan B", $html);
+    }
+
+    public function testUserCannotOpenOrPrintOwnDraftSlipUntilFinalized(): void
+    {
+        $data = $this->scenario();
+        $draftDate = $this->futureDate(60);
+        $draft = $this->createDraftPeriod([$data["empA"], $data["empB"]], $draftDate);
+        $this->loginAs($data["userA"]);
+
+        $detail = $this->visit("/payslips/" . $draft["slipA"]->id);
+        $this->assertStringContainsString("403", $detail);
+        $this->assertStringContainsString("masih draft", $detail);
+        $this->assertStringNotContainsString($draft["slipA"]->slipNumber(), $detail);
+
+        $pdf = $this->visit("/payslips/" . $draft["slipA"]->id . "/pdf");
+        $this->assertStringContainsString("403", $pdf);
+        $this->assertStringContainsString("masih draft", $pdf);
+        $this->assertStringNotContainsString("%PDF-", $pdf);
+
+        $other = $this->visit("/payslips/" . $draft["slipB"]->id);
+        $this->assertStringContainsString("tidak berhak", $other);
+
+        $attendance = new AttendanceService(self::$pdo);
+        $payroll = new PayrollService(self::$pdo);
+        foreach ([$data["empA"], $data["empB"]] as $employee) {
+            $attendance->clockOut(
+                $employee->id,
+                -6.2088,
+                106.8456,
+                $this->photoDataUrl(),
+                $draftDate . " 17:00:00"
+            );
+        }
+        $regenerated = $payroll->generate($draftDate, $draftDate, $this->adminId());
+        $payroll->setStatus($regenerated->id, "final");
+        $finalSlipA = $payroll->slipsForPeriod($regenerated->id, $data["empA"]->id)[0];
+
+        $detailAfter = $this->visit("/payslips/" . $finalSlipA->id);
+        $this->assertStringNotContainsString("403", $detailAfter);
+        $this->assertStringContainsString($finalSlipA->slipNumber(), $detailAfter);
+
+        $pdfAfter = $this->visit("/payslips/" . $finalSlipA->id . "/pdf");
+        $this->assertStringNotContainsString("403", $pdfAfter);
+        $this->assertStringNotContainsString("masih draft", $pdfAfter);
+    }
+
+    public function testAdminCanSeeAndOpenDraftSlip(): void
+    {
+        $data = $this->scenario();
+        $draft = $this->createDraftPeriod([$data["empA"], $data["empB"]], $this->futureDate(60));
+        $this->loginAs($this->adminUser());
+
+        $list = $this->visit("/payslips");
+        $this->assertStringContainsString($draft["slipA"]->slipNumber(), $list);
+
+        $detail = $this->visit("/payslips/" . $draft["slipA"]->id);
+        $this->assertStringNotContainsString("403", $detail);
+        $this->assertStringContainsString($draft["slipA"]->slipNumber(), $detail);
+
+        $pdf = $this->visit("/payslips/" . $draft["slipA"]->id . "/pdf");
+        $this->assertStringNotContainsString("403", $pdf);
+        $this->assertStringNotContainsString("masih draft", $pdf);
     }
 
     public function testMissingSlipReturns404EvenForUser(): void

@@ -60,7 +60,7 @@ Absensi Online dirancang untuk karyawan yang bekerja di lapangan maupun kantor. 
   - Data disimpan sebagai **snapshot** (tidak berubah walau master diubah).
 - **Finalisasi periode** hanya dapat dilakukan jika sudah ada slip dengan minimal satu hari kerja berbayar (hadir/terlambat) dan seluruh absensi berbayar pada periode sudah lengkap **clock in & clock out**. Bila clock out dilengkapi setelah generate, generate ulang periode draft terlebih dahulu.
 - **Print slip gaji** per karyawan per periode (PDF via Dompdf), bisa cetak semua atau per karyawan.
-- **Karyawan harian hanya dapat melihat & mencetak slip gajinya sendiri**; akses slip karyawan lain ditolak (403).
+- **Karyawan harian hanya dapat melihat & mencetak slip gajinya sendiri dari periode berstatus final**; slip periode draft dan akses slip karyawan lain ditolak (403). Admin/pengelola payroll (`payroll.generate`/`payroll.print`) tetap dapat melihat semua status.
 
 ### 5. Pengajuan (Fitur Lanjutan)
 - **Cuti / Ijin / Sakit**: pengajuan dengan rentang tanggal, alasan, dan lampiran opsional. Alur `pending → approved/rejected` oleh admin/superadmin. Bila disetujui, tanggal terlibat ditandai pada absensi (hanya tanggal yang belum ada clock in). Pengajuan sendiri tidak dapat disetujui sendiri.
@@ -91,7 +91,7 @@ Tiga peran tersedia: **superadmin**, **admin**, **user**. Hak akses diatur per p
 
 - **superadmin**: seluruh hak akses (`*`).
 - **admin**: seluruh hak akses kecuali kelola hak akses (`permissions.manage`).
-- **user**: dashboard, absensi (clock in/out + lihat milik sendiri), pengajuan cuti/lembur (buat + lihat milik sendiri), dan slip gaji milik sendiri.
+- **user**: dashboard, absensi (clock in/out + lihat milik sendiri), pengajuan cuti/lembur (buat + lihat milik sendiri), dan slip gaji milik sendiri yang periodenya sudah **final**.
 
 ## Teknologi
 
@@ -172,7 +172,7 @@ composer test
 8. **Lembur**: hanya pengajuan berstatus `approved` yang dihitung.
 9. **Snapshot**: slip gaji menyimpan salinan nama, kode, kategori, dan nominal saat generate sehingga perubahan master tidak mengubah slip lama.
 10. **Persetujuan**: pengajuan cuti/izin/sakit & lembur disetujui admin/superadmin; tidak boleh menyetujui pengajuan sendiri.
-11. **Akses slip**: role `user` yang tertaut ke data karyawan hanya bisa melihat slip miliknya sendiri.
+11. **Akses slip**: role `user` yang tertaut ke data karyawan hanya bisa melihat slip miliknya sendiri dan hanya bila periode penggajian sudah berstatus `final` (draft → 403); admin/pengelola payroll tetap melihat semua status.
 12. **Dokumentasi API**: tautan API Docs hanya untuk superadmin; URL `/docs/` tetap dapat diakses langsung.
 
 Lihat diagram lengkap di `docs/logika-bisnis.puml`.

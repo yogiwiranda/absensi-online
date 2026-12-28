@@ -98,7 +98,7 @@ class PayrollController
             $slips = $service->allSlips();
         } else {
             $employee = (new EmployeeRepository($pdo))->findByUserId($user->id);
-            $slips = $employee !== null ? $service->slipsForEmployee($employee->id) : [];
+            $slips = $employee !== null ? $service->slipsForEmployee($employee->id, "final") : [];
         }
 
         View::render("Payroll/slips", [
@@ -123,6 +123,10 @@ class PayrollController
             View::renderError(403, "Anda tidak berhak melihat slip gaji milik karyawan lain.");
             return;
         }
+        if (!$this->canManagePayroll($pdo, $user) && $slip->periodStatus !== "final") {
+            View::renderError(403, "Slip gaji periode ini masih draft dan belum dapat diakses.");
+            return;
+        }
 
         View::render("Payroll/slip_show", [
             "pageTitle" => "Detail Slip Gaji",
@@ -144,6 +148,10 @@ class PayrollController
         }
         if (!$this->canAccessSlip($pdo, $user, $slip)) {
             View::renderError(403, "Anda tidak berhak mencetak slip gaji milik karyawan lain.");
+            return;
+        }
+        if (!$this->canManagePayroll($pdo, $user) && $slip->periodStatus !== "final") {
+            View::renderError(403, "Slip gaji periode ini masih draft dan belum dapat diakses.");
             return;
         }
 
@@ -189,10 +197,17 @@ class PayrollController
         View::download($filename, (string) $dompdf->output(), "application/pdf");
     }
 
+    private function canManagePayroll(\PDO $pdo, User $user): bool
+    {
+        $permissions = new PermissionService($pdo);
+
+        return $permissions->userHas($user, "payroll.generate") || $permissions->userHas($user, "payroll.print");
+    }
+
     private function canAccessSlip(\PDO $pdo, User $user, DailyPayslip $slip): bool
     {
         $permissions = new PermissionService($pdo);
-        if ($permissions->userHas($user, "payroll.generate") || $permissions->userHas($user, "payroll.print")) {
+        if ($this->canManagePayroll($pdo, $user)) {
             return true;
         }
 

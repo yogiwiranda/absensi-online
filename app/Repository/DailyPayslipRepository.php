@@ -9,7 +9,7 @@ use Programmerkeren\AbsensiOnline\Domain\DailyPayslip;
 
 class DailyPayslipRepository
 {
-    private const SELECT = "SELECT d.*, p.start_date AS period_start, p.end_date AS period_end
+    private const SELECT = "SELECT d.*, p.start_date AS period_start, p.end_date AS period_end, p.status AS period_status
         FROM daily_payslips d JOIN payroll_periods p ON p.id = d.period_id";
 
     public function __construct(private readonly PDO $pdo)
@@ -34,12 +34,18 @@ class DailyPayslipRepository
     }
 
     /** @return DailyPayslip[] */
-    public function findByEmployee(int $employeeId): array
+    public function findByEmployee(int $employeeId, ?string $periodStatus = null): array
     {
-        $stmt = $this->pdo->prepare(
-            self::SELECT . " WHERE d.employee_id = ? ORDER BY p.start_date DESC, d.id DESC"
-        );
-        $stmt->execute([$employeeId]);
+        $sql = self::SELECT . " WHERE d.employee_id = ?";
+        $params = [$employeeId];
+        if ($periodStatus !== null) {
+            $sql .= " AND p.status = ?";
+            $params[] = $periodStatus;
+        }
+        $sql .= " ORDER BY p.start_date DESC, d.id DESC";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
 
         return array_map(static fn (array $row) => DailyPayslip::fromRow($row), $stmt->fetchAll());
     }

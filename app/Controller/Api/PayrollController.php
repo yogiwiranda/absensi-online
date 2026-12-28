@@ -12,7 +12,8 @@ class PayrollController extends ApiController
 {
     public function periods(): void
     {
-        $periods = (new PayrollService($this->pdo))->periods();
+        $service = new PayrollService($this->pdo);
+        $periods = $this->hasFullPayrollAccess() ? $service->periods() : $service->periods("final");
         $this->success(array_map(fn ($period) => $this->period($period), $periods));
     }
 
@@ -43,6 +44,10 @@ class PayrollController extends ApiController
             $this->notFound("Periode penggajian");
             return;
         }
+        if (!$this->hasFullPayrollAccess() && $period->status !== "final") {
+            $this->fail("Periode penggajian masih draft dan slip belum dapat diakses", 403);
+            return;
+        }
 
         if ($this->hasFullPayrollAccess()) {
             $slips = $service->slipsForPeriod($period->id);
@@ -64,7 +69,7 @@ class PayrollController extends ApiController
             $slips = $service->allSlips();
         } else {
             $employee = $this->employeeForUser();
-            $slips = $employee === null ? [] : $service->slipsForEmployee($employee->id);
+            $slips = $employee === null ? [] : $service->slipsForEmployee($employee->id, "final");
         }
 
         $this->success(array_map(fn ($slip) => $this->slip($slip), $slips));
@@ -80,6 +85,10 @@ class PayrollController extends ApiController
         }
         if (!$this->canAccessSlip($slip)) {
             $this->fail("Anda tidak berhak mengakses slip gaji milik karyawan lain", 403);
+            return;
+        }
+        if (!$this->hasFullPayrollAccess() && $slip->periodStatus !== "final") {
+            $this->fail("Slip gaji periode ini masih draft dan belum dapat diakses", 403);
             return;
         }
 

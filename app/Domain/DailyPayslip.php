@@ -23,6 +23,7 @@ class DailyPayslip
         public string $details,
         public ?string $periodStart = null,
         public ?string $periodEnd = null,
+        public ?string $periodStatus = null,
     ) {
     }
 
@@ -45,6 +46,7 @@ class DailyPayslip
             details: $row["details"] ?? "{}",
             periodStart: $row["period_start"] ?? null,
             periodEnd: $row["period_end"] ?? null,
+            periodStatus: $row["period_status"] ?? null,
         );
     }
 

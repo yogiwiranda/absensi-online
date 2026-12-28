@@ -2,12 +2,12 @@
   "openapi": "3.1.2",
   "info": {
     "title": "Absensi Online API",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "license": {
       "name": "Proprietary",
       "identifier": "UNLICENSED"
     },
-    "description": "REST API v1 untuk aplikasi Absensi Online (absensi online karyawan berbasis mobile: clock in/out dengan foto kamera (web) dan GPS radius kantor, master karyawan & upah harian, penggajian & slip gaji, pengajuan cuti/izin/sakit & lembur).\n\n### Autentikasi\nSemua endpoint membutuhkan header `X-API-Key` berisi API key (prefix `absk_` + 64 hex) yang dibuat admin di menu **API Client** (`/api-clients`). Key hanya ditampilkan sekali saat dibuat dan disimpan server sebagai hash SHA-256.\n\nHak efektif sebuah request adalah **irisan** antara `scopes` yang diberikan ke API client dan hak akses pemilik client (user yang membuatnya). Jika pemilik kehilangan sebuah permission, endpoint terkait otomatis ditolak (403).\n\n### Format respons\nSukses: `{ \"success\": true, \"message\": \"...\", \"data\": ... }`.\nGagal (validasi / 404 / 403 dari controller): `{ \"success\": false, \"message\": \"...\" }`.\nGagal autentikasi/otorisasi middleware API: `{ \"error\": \"...\" }` (401/403).\n\n### Cakupan data (row-level)\nRole `user` hanya dapat melihat data miliknya sendiri (absensi, pengajuan cuti/lembur, slip gaji milik karyawan yang tertaut ke akunnya). Mengakses slip karyawan lain akan menghasilkan 403. Endpoint clock-in/clock-out dan pembuatan cuti/lembur memakai karyawan yang tertaut ke pemilik API key.\n\n### Catatan verifikasi\n- `photo`: data URL base64 gambar (`data:image/jpeg;base64,...`, maks 2 MB, JPEG/PNG/WEBP), opsional di API; di aplikasi web foto selalu diambil dari kamera dan wajib.\n- `lat`/`lng`: koordinat GPS; server menghitung haversine ke titik kantor dan menolak bila jarak > `attendance_radius_m` (default 100 m). Verifikasi selalu dihitung di server.\n- Field lama `descriptor` diabaikan.\n- Tanggal memakai format `YYYY-MM-DD`, waktu `HH:MM` (WIB / Asia/Jakarta)."
+    "description": "REST API v1 untuk aplikasi Absensi Online (absensi online karyawan berbasis mobile: clock in/out dengan foto kamera (web) dan GPS radius kantor, master karyawan & upah harian, penggajian & slip gaji, pengajuan cuti/izin/sakit & lembur).\n\n### Autentikasi\nSemua endpoint membutuhkan header `X-API-Key` berisi API key (prefix `absk_` + 64 hex) yang dibuat admin di menu **API Client** (`/api-clients`). Key hanya ditampilkan sekali saat dibuat dan disimpan server sebagai hash SHA-256.\n\nHak efektif sebuah request adalah **irisan** antara `scopes` yang diberikan ke API client dan hak akses pemilik client (user yang membuatnya). Jika pemilik kehilangan sebuah permission, endpoint terkait otomatis ditolak (403).\n\n### Format respons\nSukses: `{ \"success\": true, \"message\": \"...\", \"data\": ... }`.\nGagal (validasi / 404 / 403 dari controller): `{ \"success\": false, \"message\": \"...\" }`.\nGagal autentikasi/otorisasi middleware API: `{ \"error\": \"...\" }` (401/403).\n\n### Cakupan data (row-level)\nRole `user` hanya dapat melihat data miliknya sendiri (absensi, pengajuan cuti/lembur, slip gaji milik karyawan yang tertaut ke akunnya). Mengakses slip karyawan lain akan menghasilkan 403. Khusus slip gaji, pengguna non-manager (tidak memiliki `payroll.generate` maupun `payroll.print`) hanya dapat melihat/mengakses slip dari periode berstatus `final`; periode/slip `draft` tidak muncul di daftar dan akses langsung menghasilkan 403. Pengguna dengan `payroll.generate`/`payroll.print` tetap dapat melihat semua status. Endpoint clock-in/clock-out dan pembuatan cuti/lembur memakai karyawan yang tertaut ke pemilik API key.\n\n### Catatan verifikasi\n- `photo`: data URL base64 gambar (`data:image/jpeg;base64,...`, maks 2 MB, JPEG/PNG/WEBP), opsional di API; di aplikasi web foto selalu diambil dari kamera dan wajib.\n- `lat`/`lng`: koordinat GPS; server menghitung haversine ke titik kantor dan menolak bila jarak > `attendance_radius_m` (default 100 m). Verifikasi selalu dihitung di server.\n- Field lama `descriptor` diabaikan.\n- Tanggal memakai format `YYYY-MM-DD`, waktu `HH:MM` (WIB / Asia/Jakarta)."
   },
   "servers": [
     {
@@ -733,7 +733,7 @@
         "operationId": "listPayrollPeriods",
         "tags": ["Penggajian"],
         "summary": "Daftar periode penggajian",
-        "description": "Butuh permission `payroll.view`.",
+        "description": "Butuh permission `payroll.view`. Pengguna non-manager (tanpa `payroll.generate`/`payroll.print`) hanya menerima periode berstatus `final`.",
         "responses": {
           "200": {
             "description": "Daftar periode penggajian",
@@ -803,7 +803,7 @@
         "operationId": "getPeriodSlips",
         "tags": ["Penggajian"],
         "summary": "Slip pada satu periode",
-        "description": "Butuh permission `payroll.view`. Pemilik dengan `payroll.generate`/`payroll.print` melihat semua slip periode; pengguna lain hanya slip miliknya sendiri.",
+        "description": "Butuh permission `payroll.view`. Pemilik dengan `payroll.generate`/`payroll.print` melihat semua slip periode (draft/final); pengguna lain hanya slip miliknya sendiri dan hanya untuk periode berstatus `final` (periode draft menghasilkan 403).",
         "responses": {
           "200": {
             "description": "Periode beserta slip gaji",
@@ -831,7 +831,7 @@
         "operationId": "listPayslips",
         "tags": ["Penggajian"],
         "summary": "Daftar slip gaji",
-        "description": "Butuh permission `payroll.view`. Pemilik dengan `payroll.generate`/`payroll.print` melihat semua slip; pengguna lain hanya slip miliknya sendiri.",
+        "description": "Butuh permission `payroll.view`. Pemilik dengan `payroll.generate`/`payroll.print` melihat semua slip (draft/final); pengguna lain hanya slip miliknya sendiri dari periode berstatus `final`.",
         "responses": {
           "200": {
             "description": "Daftar slip gaji",
@@ -864,7 +864,7 @@
         "operationId": "getPayslip",
         "tags": ["Penggajian"],
         "summary": "Detail slip gaji",
-        "description": "Butuh permission `payroll.view`. Pengguna non-admin hanya boleh mengakses slip miliknya sendiri; slip karyawan lain menghasilkan 403.",
+        "description": "Butuh permission `payroll.view`. Pemilik dengan `payroll.generate`/`payroll.print` dapat mengakses slip semua status; pengguna non-manager hanya boleh mengakses slip miliknya sendiri dari periode berstatus `final`. Slip karyawan lain atau slip draft menghasilkan 403.",
         "responses": {
           "200": {
             "description": "Detail slip gaji",
@@ -1319,6 +1319,7 @@
           "period_id": { "type": "integer" },
           "period_start": { "type": ["string", "null"], "format": "date" },
           "period_end": { "type": ["string", "null"], "format": "date" },
+          "period_status": { "type": ["string", "null"], "description": "Status periode pemilik slip: draft atau final." },
           "employee_id": { "type": "integer" },
           "employee_name": { "type": "string" },
           "employee_code": { "type": ["string", "null"] },
