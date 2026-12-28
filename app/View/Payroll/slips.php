@@ -3,7 +3,7 @@
 declare(strict_types=1);
 ?>
 <?php if ($slips === []): ?>
-    <div class="empty">Belum ada slip gaji untuk ditampilkan.</div>
+    <div class="empty"><?= $canManage ? "Belum ada slip gaji untuk ditampilkan." : "Belum ada slip gaji final untuk ditampilkan." ?></div>
 <?php else: ?>
     <div class="space-y-2">
         <?php foreach ($slips as $slip): ?>

@@ -521,6 +521,11 @@ final class PayrollServiceTest extends TestCase
         $this->assertSame(1, count($this->service->allSlips($slip->employeeId)));
         $this->assertSame(0, count($this->service->allSlips(999999)));
         $this->assertSame(1, count($this->service->slipsForEmployee($slip->employeeId)));
+        $this->assertSame(0, count($this->service->slipsForEmployee($slip->employeeId, "final")));
+        $this->assertSame(1, count($this->service->slipsForEmployee($slip->employeeId, "draft")));
+        $this->assertSame("draft", $slip->periodStatus);
+        $this->assertSame(1, count($this->service->periods("draft")));
+        $this->assertSame(0, count($this->service->periods("final")));
         $this->assertSame("SLIP-" . date("Ym", strtotime($d)) . "-AL001", $slip->slipNumber());
         $this->assertNull($this->service->findSlip(999999));
         $this->assertNull($this->service->findPeriod(999999));

@@ -168,14 +168,21 @@ endif
 :Periode payroll tersimpan (draft / final);
 :Admin / karyawan buka daftar slip;
 
-if (Role user dan tertaut ke employees.user_id?) then (ya)
-  :Filter HANYA slip milik sendiri;
+if (Pemegang payroll.generate / payroll.print?) then (ya)
+  :Tampilkan semua slip periode (draft / final);
 else (tidak)
-  :Tampilkan semua slip periode (permission payroll.view);
+  :Filter HANYA slip milik sendiri;
+  :Filter HANYA periode berstatus final (draft tidak ditampilkan);
 endif
 
 if (Minta slip milik karyawan lain?) then (ya)
   :403 Forbidden;
+  stop
+else (tidak)
+endif
+
+if (Non-manager dan periode slip masih draft?) then (ya)
+  :403 Forbidden (slip draft belum dapat diakses);
   stop
 else (tidak)
   :Tampilkan slip (mobile view);

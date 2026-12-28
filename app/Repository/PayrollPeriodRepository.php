@@ -18,9 +18,18 @@ class PayrollPeriodRepository
     }
 
     /** @return PayrollPeriod[] */
-    public function findAll(): array
+    public function findAll(?string $status = null): array
     {
-        $stmt = $this->pdo->query(self::SELECT . " ORDER BY p.start_date DESC, p.id DESC");
+        $sql = self::SELECT;
+        $params = [];
+        if ($status !== null) {
+            $sql .= " WHERE p.status = ?";
+            $params[] = $status;
+        }
+        $sql .= " ORDER BY p.start_date DESC, p.id DESC";
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
 
         return array_map(static fn (array $row) => PayrollPeriod::fromRow($row), $stmt->fetchAll());
     }

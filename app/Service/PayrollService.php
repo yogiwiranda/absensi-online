@@ -42,9 +42,9 @@ class PayrollService
     }
 
     /** @return PayrollPeriod[] */
-    public function periods(): array
+    public function periods(?string $status = null): array
     {
-        return $this->periods->findAll();
+        return $this->periods->findAll($status);
     }
 
     public function findPeriod(int $id): ?PayrollPeriod
@@ -64,9 +64,9 @@ class PayrollService
     }
 
     /** @return DailyPayslip[] */
-    public function slipsForEmployee(int $employeeId): array
+    public function slipsForEmployee(int $employeeId, ?string $periodStatus = null): array
     {
-        return $this->slips->findByEmployee($employeeId);
+        return $this->slips->findByEmployee($employeeId, $periodStatus);
     }
 
     /** @return DailyPayslip[] */

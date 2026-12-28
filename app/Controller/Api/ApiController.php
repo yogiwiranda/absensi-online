@@ -235,6 +235,7 @@ abstract class ApiController
             "period_id" => $slip->periodId,
             "period_start" => $slip->periodStart,
             "period_end" => $slip->periodEnd,
+            "period_status" => $slip->periodStatus,
             "employee_id" => $slip->employeeId,
             "employee_name" => $slip->employeeName,
             "employee_code" => $slip->employeeCode,
