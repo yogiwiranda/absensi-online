@@ -27,15 +27,20 @@ declare(strict_types=1);
     <?php else: ?>
         <div class="space-y-2">
             <?php foreach ($periods as $period): ?>
-                <a class="card block hover:border-teal-300" href="/payroll/<?= (int) $period->id ?>">
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                            <p class="text-sm font-bold text-slate-900"><?= e(formatDate($period->startDate)) ?> — <?= e(formatDate($period->endDate)) ?></p>
-                            <p class="mt-0.5 text-xs text-slate-500"><?= (int) $period->slipCount ?> slip · dibuat <?= e(formatDate($period->generatedAt)) ?><?= $period->generatorName ? " oleh " . e($period->generatorName) : "" ?></p>
-                        </div>
+                <article class="card flex items-start justify-between gap-2">
+                    <a class="min-w-0 flex-1" href="/payroll/<?= (int) $period->id ?>">
+                        <p class="text-sm font-bold text-slate-900"><?= e(formatDate($period->startDate)) ?> — <?= e(formatDate($period->endDate)) ?></p>
+                        <p class="mt-0.5 text-xs text-slate-500"><?= (int) $period->slipCount ?> slip · dibuat <?= e(formatDate($period->generatedAt)) ?><?= $period->generatorName ? " oleh " . e($period->generatorName) : "" ?></p>
+                    </a>
+                    <div class="flex shrink-0 items-center gap-1.5">
                         <?= statusBadge($period->status) ?>
+                        <?php if ($period->status === "draft"): ?>
+                            <form method="post" action="/payroll/<?= (int) $period->id ?>/delete" class="inline">
+                                <button type="submit" class="btn btn-danger btn-sm" data-confirm="Hapus periode draft ini beserta seluruh slip di dalamnya? Tindakan ini tidak dapat dibatalkan."><?= absIcon("trash", "h-3.5 w-3.5") ?> Hapus</button>
+                            </form>
+                        <?php endif; ?>
                     </div>
-                </a>
+                </article>
             <?php endforeach; ?>
         </div>
     <?php endif; ?>

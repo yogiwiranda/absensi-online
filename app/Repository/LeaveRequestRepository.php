@@ -85,9 +85,37 @@ class LeaveRequestRepository
     public function updateReview(int $id, string $status, int $reviewerId, ?string $note): void
     {
         $stmt = $this->pdo->prepare(
-            "UPDATE leave_requests SET status = ?, reviewed_by = ?, reviewed_at = NOW(), review_note = ? WHERE id = ?"
+            "UPDATE leave_requests SET status = ?, reviewed_by = ?, reviewed_at = NOW(), review_note = ?, result_seen_at = NULL WHERE id = ?"
         );
         $stmt->execute([$status, $reviewerId, $note, $id]);
+    }
+
+    public function countPending(): int
+    {
+        $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM leave_requests WHERE status = 'pending'");
+        $stmt->execute();
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function countUnreadResultsForEmployee(int $employeeId): int
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM leave_requests
+             WHERE employee_id = ? AND status IN ('approved','rejected') AND result_seen_at IS NULL"
+        );
+        $stmt->execute([$employeeId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function markResultsSeenForEmployee(int $employeeId): void
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE leave_requests SET result_seen_at = NOW()
+             WHERE employee_id = ? AND status IN ('approved','rejected') AND result_seen_at IS NULL"
+        );
+        $stmt->execute([$employeeId]);
     }
 
     public function deleteAll(): void

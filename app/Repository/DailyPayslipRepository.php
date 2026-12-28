@@ -108,6 +108,29 @@ class DailyPayslipRepository
         $this->pdo->prepare("DELETE FROM daily_payslips WHERE period_id = ?")->execute([$periodId]);
     }
 
+    public function countUnreadFinalForEmployee(int $employeeId): int
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM daily_payslips d
+             JOIN payroll_periods p ON p.id = d.period_id
+             WHERE d.employee_id = ? AND p.status = 'final' AND d.seen_at IS NULL"
+        );
+        $stmt->execute([$employeeId]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function markFinalSeenForEmployee(int $employeeId): void
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE daily_payslips d
+             JOIN payroll_periods p ON p.id = d.period_id
+             SET d.seen_at = NOW()
+             WHERE d.employee_id = ? AND p.status = 'final' AND d.seen_at IS NULL"
+        );
+        $stmt->execute([$employeeId]);
+    }
+
     public function deleteAll(): void
     {
         $this->pdo->exec("DELETE FROM daily_payslips");

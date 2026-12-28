@@ -23,13 +23,17 @@ class OvertimeController
         $isAdmin = $permissions->userHas($user, "overtime.approve");
         $status = trim((string) ($_GET["status"] ?? ""));
 
+        $service = new OvertimeService($pdo);
         if ($isAdmin) {
-            $requests = (new OvertimeService($pdo))->findAll($status !== "" ? $status : null);
+            $requests = $service->findAll($status !== "" ? $status : null);
         } else {
             $employee = (new EmployeeRepository($pdo))->findByUserId($user->id);
+            if ($employee !== null) {
+                $service->markResultsSeenForEmployee($employee->id);
+            }
             $requests = $employee !== null
                 ? array_values(array_filter(
-                    (new OvertimeService($pdo))->findAll(null, $employee->id),
+                    $service->findAll(null, $employee->id),
                     static fn ($r) => $status === "" || $r->status === $status
                 ))
                 : [];

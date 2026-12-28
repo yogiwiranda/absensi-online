@@ -23,13 +23,17 @@ class LeaveController
         $isAdmin = $permissions->userHas($user, "leave.approve");
         $status = trim((string) ($_GET["status"] ?? ""));
 
+        $service = new LeaveService($pdo);
         if ($isAdmin) {
-            $requests = (new LeaveService($pdo))->findAll($status !== "" ? $status : null);
+            $requests = $service->findAll($status !== "" ? $status : null);
         } else {
             $employee = (new EmployeeRepository($pdo))->findByUserId($user->id);
+            if ($employee !== null) {
+                $service->markResultsSeenForEmployee($employee->id);
+            }
             $requests = $employee !== null
                 ? array_values(array_filter(
-                    (new LeaveService($pdo))->findAll(null, $employee->id),
+                    $service->findAll(null, $employee->id),
                     static fn ($r) => $status === "" || $r->status === $status
                 ))
                 : [];

@@ -82,6 +82,7 @@ Router::get("/payroll", [PayrollController::class, "index"], [MustLogin::class, 
 Router::post("/payroll/generate", [PayrollController::class, "generate"], [MustLogin::class, [MustPermission::class, "payroll.generate"]]);
 Router::get("/payroll/(\d+)", [PayrollController::class, "show"], [MustLogin::class, [MustPermission::class, "payroll.generate"]]);
 Router::post("/payroll/(\d+)/finalize", [PayrollController::class, "finalize"], [MustLogin::class, [MustPermission::class, "payroll.generate"]]);
+Router::post("/payroll/(\d+)/delete", [PayrollController::class, "delete"], [MustLogin::class, [MustPermission::class, "payroll.generate"]]);
 Router::get("/payroll/(\d+)/pdf", [PayrollController::class, "periodPdf"], [MustLogin::class, [MustPermission::class, "payroll.print"]]);
 Router::get("/payslips", [PayrollController::class, "slips"], [MustLogin::class, [MustPermission::class, "payroll.view"]]);
 Router::get("/payslips/(\d+)", [PayrollController::class, "slipShow"], [MustLogin::class, [MustPermission::class, "payroll.view"]]);

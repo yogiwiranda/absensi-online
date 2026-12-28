@@ -75,6 +75,16 @@ class PayrollService
         return $this->slips->findAll($employeeId);
     }
 
+    public function countUnreadFinalSlipsForEmployee(int $employeeId): int
+    {
+        return $this->slips->countUnreadFinalForEmployee($employeeId);
+    }
+
+    public function markFinalSlipsSeenForEmployee(int $employeeId): void
+    {
+        $this->slips->markFinalSeenForEmployee($employeeId);
+    }
+
     /** @return string[] */
     public function finalizeIssues(PayrollPeriod $period): array
     {
@@ -155,6 +165,39 @@ class PayrollService
             }
         }
         $this->periods->updateStatus($periodId, $status);
+    }
+
+    public function deletePeriod(int $periodId): void
+    {
+        $period = $this->periods->findById($periodId);
+        if ($period === null) {
+            throw new ValidationException("Periode penggajian tidak ditemukan");
+        }
+        if ($period->status !== "draft") {
+            throw new ValidationException("Hanya periode penggajian berstatus draft yang dapat dihapus");
+        }
+
+        $this->pdo->beginTransaction();
+        try {
+            $stmt = $this->pdo->prepare("SELECT status FROM payroll_periods WHERE id = ? FOR UPDATE");
+            $stmt->execute([$periodId]);
+            $currentStatus = $stmt->fetchColumn();
+            if ($currentStatus === false) {
+                throw new ValidationException("Periode penggajian tidak ditemukan");
+            }
+            if ((string) $currentStatus !== "draft") {
+                throw new ValidationException("Hanya periode penggajian berstatus draft yang dapat dihapus");
+            }
+
+            $this->slips->deleteByPeriod($periodId);
+            $this->periods->deleteById($periodId);
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /** @param string[] $items */

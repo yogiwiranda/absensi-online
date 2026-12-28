@@ -14,7 +14,10 @@ use Programmerkeren\AbsensiOnline\Model\UserRegisterRequest;
 use Programmerkeren\AbsensiOnline\Service\AttendanceService;
 use Programmerkeren\AbsensiOnline\Service\DivisionService;
 use Programmerkeren\AbsensiOnline\Service\EmployeeService;
+use Programmerkeren\AbsensiOnline\Service\LeaveService;
 use Programmerkeren\AbsensiOnline\Service\LoginThrottleService;
+use Programmerkeren\AbsensiOnline\Service\OvertimeService;
+use Programmerkeren\AbsensiOnline\Service\PayrollService;
 use Programmerkeren\AbsensiOnline\Service\PermissionService;
 use Programmerkeren\AbsensiOnline\Service\SessionService;
 use Programmerkeren\AbsensiOnline\Service\SettingService;
@@ -36,6 +39,32 @@ class HomeController
         }
 
         $permissions = new PermissionService($pdo);
+        $canViewLeaves = $permissions->userHas($user, "leave.view");
+        $canViewOvertimes = $permissions->userHas($user, "overtime.view");
+        $canViewPayslips = $permissions->userHas($user, "payroll.view");
+        $canManagePayroll = $permissions->userHas($user, "payroll.generate")
+            || $permissions->userHas($user, "payroll.print");
+
+        $tileBadges = ["leaves" => 0, "overtimes" => 0, "payslips" => 0];
+        if ($canViewLeaves) {
+            $leaveService = new LeaveService($pdo);
+            if ($permissions->userHas($user, "leave.approve")) {
+                $tileBadges["leaves"] = $leaveService->countPending();
+            } elseif ($employee !== null) {
+                $tileBadges["leaves"] = $leaveService->countUnreadResultsForEmployee($employee->id);
+            }
+        }
+        if ($canViewOvertimes) {
+            $overtimeService = new OvertimeService($pdo);
+            if ($permissions->userHas($user, "overtime.approve")) {
+                $tileBadges["overtimes"] = $overtimeService->countPending();
+            } elseif ($employee !== null) {
+                $tileBadges["overtimes"] = $overtimeService->countUnreadResultsForEmployee($employee->id);
+            }
+        }
+        if ($canViewPayslips && !$canManagePayroll && $employee !== null && $permissions->userHas($user, "payslip.view.own")) {
+            $tileBadges["payslips"] = (new PayrollService($pdo))->countUnreadFinalSlipsForEmployee($employee->id);
+        }
 
         View::render("Home/dashboard", [
             "pageTitle" => "Beranda",
@@ -49,8 +78,10 @@ class HomeController
             "canManageWages" => $permissions->userHas($user, "wage.manage"),
             "canGeneratePayroll" => $permissions->userHas($user, "payroll.generate"),
             "canViewReports" => $permissions->userHas($user, "report.view"),
-            "canViewLeaves" => $permissions->userHas($user, "leave.view"),
-            "canViewOvertimes" => $permissions->userHas($user, "overtime.view"),
+            "canViewLeaves" => $canViewLeaves,
+            "canViewOvertimes" => $canViewOvertimes,
+            "canViewPayslips" => $canViewPayslips,
+            "tileBadges" => $tileBadges,
         ]);
     }
 
