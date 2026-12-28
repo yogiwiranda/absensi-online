@@ -17,7 +17,6 @@ class SettingService
         "attendance_radius_m" => "100",
         "work_start_time" => "08:00",
         "late_tolerance_min" => "15",
-        "face_match_threshold" => "0.6",
         "overtime_rate_per_hour" => "0",
     ];
 
@@ -79,13 +78,6 @@ class SettingService
     public function lateToleranceMin(): int
     {
         return max(0, (int) ($this->get("late_tolerance_min", self::DEFAULTS["late_tolerance_min"]) ?? self::DEFAULTS["late_tolerance_min"]));
-    }
-
-    public function faceMatchThreshold(): float
-    {
-        $value = (float) ($this->get("face_match_threshold", self::DEFAULTS["face_match_threshold"]) ?? self::DEFAULTS["face_match_threshold"]);
-
-        return $value > 0 ? $value : (float) self::DEFAULTS["face_match_threshold"];
     }
 
     public function overtimeRatePerHour(): float

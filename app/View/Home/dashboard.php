@@ -57,11 +57,7 @@ if (!empty($canViewReports)) {
     <?php if ($today === null): ?>
         <p class="mt-3 text-sm text-slate-500">Anda belum melakukan clock in hari ini.</p>
         <?php if (!empty($canClock)): ?>
-            <?php if ($employee->hasFaceTemplate()): ?>
-                <a class="btn btn-primary btn-block mt-3" href="/attendance"><?= absIcon("camera", "h-4 w-4") ?> Clock In Sekarang</a>
-            <?php else: ?>
-                <p class="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-700">Wajah Anda belum di-enroll. Minta admin melakukan enrollment wajah terlebih dahulu.</p>
-            <?php endif; ?>
+            <a class="btn btn-primary btn-block mt-3" href="/attendance"><?= absIcon("camera", "h-4 w-4") ?> Clock In Sekarang</a>
         <?php endif; ?>
     <?php else: ?>
         <dl class="mt-3 divide-y divide-slate-100">

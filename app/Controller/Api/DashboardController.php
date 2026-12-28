@@ -39,7 +39,6 @@ class DashboardController extends ApiController
                 "nip" => $employee->nip,
                 "name" => $employee->name,
                 "category" => $employee->category,
-                "has_face_template" => $employee->hasFaceTemplate(),
             ],
             "today_attendance" => $todayAttendance,
             "recent_attendances" => $recent,

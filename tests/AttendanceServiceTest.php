@@ -23,7 +23,6 @@ final class AttendanceServiceTest extends TestCase
         parent::setUp();
         $this->service = new AttendanceService(self::$pdo);
         $this->employee = $this->createEmployee(["name" => "Karyawan Absen"]);
-        $this->enrollFace($this->employee->id, 0.5);
     }
 
     private function attendanceCount(): int
@@ -31,22 +30,24 @@ final class AttendanceServiceTest extends TestCase
         return (int) self::$pdo->query("SELECT COUNT(*) FROM attendances")->fetchColumn();
     }
 
-    public function testHaversineAndEuclideanDistance(): void
+    private function photoFullPath(?string $relative): string
     {
-        $this->assertSame(0.0, AttendanceService::euclideanDistance([0, 0], [0, 0]));
-        $this->assertEqualsWithDelta(5.0, AttendanceService::euclideanDistance([0, 0], [3, 4]), 0.0001);
+        return rtrim(UPLOAD_PATH, "/") . "/" . ltrim((string) $relative, "/");
+    }
+
+    public function testHaversineDistance(): void
+    {
         $this->assertEqualsWithDelta(0.0, AttendanceService::haversineMeters(self::LAT, self::LNG, self::LAT, self::LNG), 0.0001);
         $this->assertEqualsWithDelta(111195.0, AttendanceService::haversineMeters(0.0, 0.0, 1.0, 0.0), 50.0);
     }
 
-    public function testClockInOnTimeWithinRadius(): void
+    public function testClockInOnTimeWithinRadiusStoresCameraPhoto(): void
     {
         $attendance = $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             self::LAT,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 07:50:00"
         );
 
@@ -54,7 +55,8 @@ final class AttendanceServiceTest extends TestCase
         $this->assertSame("2026-12-01 07:50:00", $attendance->clockInAt);
         $this->assertSame("hadir", $attendance->status);
         $this->assertSame(0, $attendance->clockInDistanceM);
-        $this->assertEqualsWithDelta(0.0, (float) $attendance->clockInFaceScore, 0.0001);
+        $this->assertStringStartsWith("attendance/", (string) $attendance->clockInPhoto);
+        $this->assertFileExists($this->photoFullPath($attendance->clockInPhoto));
         $this->assertSame(1, $this->attendanceCount());
     }
 
@@ -63,10 +65,9 @@ final class AttendanceServiceTest extends TestCase
         $lat = self::LAT + 0.0005;
         $attendance = $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             $lat,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 07:55:00"
         );
 
@@ -79,10 +80,9 @@ final class AttendanceServiceTest extends TestCase
     {
         $attendance = $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             self::LAT,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 08:15:00"
         );
 
@@ -93,10 +93,9 @@ final class AttendanceServiceTest extends TestCase
     {
         $attendance = $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             self::LAT,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 08:16:00"
         );
 
@@ -110,10 +109,9 @@ final class AttendanceServiceTest extends TestCase
 
         $onTime = $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             self::LAT,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 09:00:00"
         );
         $this->assertSame("hadir", $onTime->status);
@@ -122,111 +120,73 @@ final class AttendanceServiceTest extends TestCase
         $this->expectExceptionMessageMatches('/sudah/i');
         $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             self::LAT,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 09:01:00"
         );
     }
 
-    public function testClockInRejectsWrongFace(): void
+    public function testClockInRequiresCameraPhoto(): void
     {
-        $this->expectException(ValidationException::class);
-        $this->expectExceptionMessageMatches('/wajah/i');
-
         try {
             $this->service->clockIn(
                 $this->employee->id,
-                $this->descriptor(0.8),
                 self::LAT,
                 self::LNG,
                 null,
                 "2026-12-01 07:50:00"
             );
-        } finally {
-            $this->assertSame(0, $this->attendanceCount());
+            $this->fail("Clock in tanpa foto seharusnya ditolak");
+        } catch (ValidationException $exception) {
+            $this->assertMatchesRegularExpression('/foto/i', $exception->getMessage());
         }
+
+        $this->assertSame(0, $this->attendanceCount());
     }
 
-    public function testClockInAtExactThresholdPassesAndAboveFails(): void
+    public function testClockInRejectsInvalidPhotoDataUrl(): void
     {
-        $this->enrollFace($this->employee->id, 0.5);
-
-        $base = $this->descriptor(0.5);
-        $belowThreshold = $base;
-        $belowThreshold[0] = 0.5 + 0.59;
-        $attendance = $this->service->clockIn(
-            $this->employee->id,
-            $belowThreshold,
-            self::LAT,
-            self::LNG,
-            null,
-            "2026-12-01 07:50:00"
-        );
-        $this->assertEqualsWithDelta(0.59, (float) $attendance->clockInFaceScore, 0.0001);
-
         $this->expectException(ValidationException::class);
-        $this->expectExceptionMessageMatches('/wajah/i');
-        $above = $base;
-        $above[0] = 0.5 + 0.61;
+        $this->expectExceptionMessageMatches('/format foto/i');
+
         $this->service->clockIn(
             $this->employee->id,
-            $above,
             self::LAT,
             self::LNG,
-            null,
-            "2026-12-02 07:50:00"
+            "bukan-data-url",
+            "2026-12-01 07:50:00"
         );
     }
 
-    public function testClockInRespectsConfiguredFaceThreshold(): void
+    public function testClockInRejectsNonImagePhotoPayload(): void
     {
-        (new SettingService(self::$pdo))->set("face_match_threshold", "3.5");
+        $this->expectException(ValidationException::class);
+        $this->expectExceptionMessageMatches('/format foto/i');
 
+        $this->service->clockIn(
+            $this->employee->id,
+            self::LAT,
+            self::LNG,
+            "data:image/jpeg;base64," . base64_encode("bukan gambar sungguhan"),
+            "2026-12-01 07:50:00"
+        );
+    }
+
+    public function testClockInAllowsMissingPhotoWhenPhotoOptional(): void
+    {
         $attendance = $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.8),
             self::LAT,
             self::LNG,
             null,
-            "2026-12-01 07:50:00"
+            "2026-12-01 07:50:00",
+            false
         );
 
         $this->assertSame("hadir", $attendance->status);
-        $this->assertGreaterThan(3.0, (float) $attendance->clockInFaceScore);
-    }
-
-    public function testClockInRejectsEmployeeWithoutFaceEnrollment(): void
-    {
-        $plain = $this->createEmployee(["name" => "Belum Enroll"]);
-
-        $this->expectException(ValidationException::class);
-        $this->expectExceptionMessageMatches('/wajah|enrollment|daftar/i');
-
-        $this->service->clockIn(
-            $plain->id,
-            $this->descriptor(0.5),
-            self::LAT,
-            self::LNG,
-            null,
-            "2026-12-01 07:50:00"
-        );
-    }
-
-    public function testClockInRejectsInvalidDescriptorLength(): void
-    {
-        $this->expectException(ValidationException::class);
-        $this->expectExceptionMessageMatches('/descriptor|wajah/i');
-
-        $this->service->clockIn(
-            $this->employee->id,
-            array_fill(0, 10, 0.5),
-            self::LAT,
-            self::LNG,
-            null,
-            "2026-12-01 07:50:00"
-        );
+        $this->assertNull($attendance->clockInPhoto);
+        $this->assertSame(1, $this->attendanceCount());
     }
 
     public function testClockInRejectsOutsideRadius(): void
@@ -236,10 +196,9 @@ final class AttendanceServiceTest extends TestCase
 
         $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             self::LAT + 0.01,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 07:50:00"
         );
     }
@@ -251,10 +210,9 @@ final class AttendanceServiceTest extends TestCase
 
         $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             "bukan-angka",
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 07:50:00"
         );
     }
@@ -266,10 +224,9 @@ final class AttendanceServiceTest extends TestCase
 
         $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             -95,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 07:50:00"
         );
     }
@@ -278,20 +235,18 @@ final class AttendanceServiceTest extends TestCase
     {
         $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             self::LAT,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 07:50:00"
         );
 
         try {
             $this->service->clockIn(
                 $this->employee->id,
-                $this->descriptor(0.5),
                 self::LAT,
                 self::LNG,
-                null,
+                $this->photoDataUrl(),
                 "2026-12-01 09:00:00"
             );
             $this->fail("Clock in kedua pada hari yang sama seharusnya ditolak");
@@ -303,10 +258,9 @@ final class AttendanceServiceTest extends TestCase
 
         $nextDay = $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             self::LAT,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-02 07:50:00"
         );
         $this->assertSame("2026-12-02", $nextDay->attendanceDate);
@@ -316,10 +270,9 @@ final class AttendanceServiceTest extends TestCase
     public function testClockInRejectsMissingOrInactiveEmployee(): void
     {
         $inactive = $this->createEmployee(["name" => "Nonaktif", "is_active" => false]);
-        $this->enrollFace($inactive->id, 0.5);
 
         try {
-            $this->service->clockIn(999999, $this->descriptor(0.5), self::LAT, self::LNG, null, "2026-12-01 07:50:00");
+            $this->service->clockIn(999999, self::LAT, self::LNG, $this->photoDataUrl(), "2026-12-01 07:50:00");
             $this->fail("Karyawan tidak ditemukan seharusnya ditolak");
         } catch (ValidationException $exception) {
             $this->assertStringContainsString("tidak ditemukan", $exception->getMessage());
@@ -327,7 +280,7 @@ final class AttendanceServiceTest extends TestCase
 
         $this->expectException(ValidationException::class);
         $this->expectExceptionMessageMatches('/nonaktif/i');
-        $this->service->clockIn($inactive->id, $this->descriptor(0.5), self::LAT, self::LNG, null, "2026-12-01 07:50:00");
+        $this->service->clockIn($inactive->id, self::LAT, self::LNG, $this->photoDataUrl(), "2026-12-01 07:50:00");
     }
 
     public function testClockOutRequiresClockIn(): void
@@ -337,10 +290,9 @@ final class AttendanceServiceTest extends TestCase
 
         $this->service->clockOut(
             $this->employee->id,
-            $this->descriptor(0.5),
             self::LAT,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 17:00:00"
         );
     }
@@ -349,19 +301,17 @@ final class AttendanceServiceTest extends TestCase
     {
         $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             self::LAT,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 07:50:00"
         );
 
         $attendance = $this->service->clockOut(
             $this->employee->id,
-            $this->descriptor(0.5),
             self::LAT + 0.0003,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 17:05:00"
         );
 
@@ -369,52 +319,50 @@ final class AttendanceServiceTest extends TestCase
         $this->assertSame("hadir", $attendance->status);
         $this->assertGreaterThan(20, $attendance->clockOutDistanceM);
         $this->assertLessThan(50, $attendance->clockOutDistanceM);
-        $this->assertEqualsWithDelta(0.0, (float) $attendance->clockOutFaceScore, 0.0001);
+        $this->assertStringStartsWith("attendance/", (string) $attendance->clockInPhoto);
+        $this->assertStringStartsWith("attendance/", (string) $attendance->clockOutPhoto);
+        $this->assertFileExists($this->photoFullPath($attendance->clockOutPhoto));
 
         $this->expectException(ValidationException::class);
         $this->expectExceptionMessageMatches('/sudah melakukan clock out/i');
         $this->service->clockOut(
             $this->employee->id,
-            $this->descriptor(0.5),
             self::LAT,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 18:00:00"
         );
     }
 
-    public function testClockOutRejectsWrongFaceAndOutsideRadius(): void
+    public function testClockOutRequiresPhotoAndRejectsOutsideRadius(): void
     {
         $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             self::LAT,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "2026-12-01 07:50:00"
         );
 
         try {
             $this->service->clockOut(
                 $this->employee->id,
-                $this->descriptor(0.9),
                 self::LAT,
                 self::LNG,
                 null,
                 "2026-12-01 17:00:00"
             );
-            $this->fail("Clock out dengan wajah salah seharusnya ditolak");
+            $this->fail("Clock out tanpa foto seharusnya ditolak");
         } catch (ValidationException $exception) {
-            $this->assertMatchesRegularExpression('/wajah/i', $exception->getMessage());
+            $this->assertMatchesRegularExpression('/foto/i', $exception->getMessage());
         }
 
         try {
             $this->service->clockOut(
                 $this->employee->id,
-                $this->descriptor(0.5),
                 self::LAT + 0.02,
                 self::LNG,
-                null,
+                $this->photoDataUrl(),
                 "2026-12-01 17:00:00"
             );
             $this->fail("Clock out di luar radius seharusnya ditolak");
@@ -426,6 +374,32 @@ final class AttendanceServiceTest extends TestCase
         $this->assertNotNull($row);
         $this->assertNull($row->clockOutAt);
         $this->assertNull($row->clockOutLat);
+        $this->assertNull($row->clockOutPhoto);
+    }
+
+    public function testClockOutAllowsMissingPhotoWhenPhotoOptional(): void
+    {
+        $this->service->clockIn(
+            $this->employee->id,
+            self::LAT,
+            self::LNG,
+            null,
+            "2026-12-01 07:50:00",
+            false
+        );
+
+        $attendance = $this->service->clockOut(
+            $this->employee->id,
+            self::LAT,
+            self::LNG,
+            null,
+            "2026-12-01 17:00:00",
+            false
+        );
+
+        $this->assertSame("2026-12-01 17:00:00", $attendance->clockOutAt);
+        $this->assertNull($attendance->clockInPhoto);
+        $this->assertNull($attendance->clockOutPhoto);
     }
 
     public function testInvalidTimeFormatIsRejected(): void
@@ -435,10 +409,9 @@ final class AttendanceServiceTest extends TestCase
 
         $this->service->clockIn(
             $this->employee->id,
-            $this->descriptor(0.5),
             self::LAT,
             self::LNG,
-            null,
+            $this->photoDataUrl(),
             "bukan-tanggal"
         );
     }

@@ -1,6 +1,6 @@
 # Absensi Online
 
-Aplikasi absensi karyawan berbasis web dengan **UI mobile view** untuk clock in / clock out yang terverifikasi **wajah** dan **GPS**, lengkap dengan pengelolaan data karyawan, upah harian, kalkulasi & slip gaji harian, serta pengajuan cuti/izin/sakit dan lembur.
+Aplikasi absensi karyawan berbasis web dengan **UI mobile view** untuk clock in / clock out yang terverifikasi **foto kamera** dan **GPS**, lengkap dengan pengelolaan data karyawan, upah harian, kalkulasi & slip gaji harian, serta pengajuan cuti/izin/sakit dan lembur.
 
 > Namespace PHP: `Programmerkeren\AbsensiOnline\` · PHP 8.3+ · DIY MVC (tanpa framework) · Tailwind CSS + vanilla JS
 
@@ -19,11 +19,11 @@ Aplikasi absensi karyawan berbasis web dengan **UI mobile view** untuk clock in 
 
 ## Gambaran Umum
 
-Absensi Online dirancang untuk karyawan yang bekerja di lapangan maupun kantor. Antarmuka **difokuskan untuk layar ponsel** (mobile-first) sehingga karyawan dapat melakukan absensi langsung dari browser ponsel: kamera untuk verifikasi wajah, GPS untuk memastikan lokasi, dan tombol sentuh yang nyaman.
+Absensi Online dirancang untuk karyawan yang bekerja di lapangan maupun kantor. Antarmuka **difokuskan untuk layar ponsel** (mobile-first) sehingga karyawan dapat melakukan absensi langsung dari browser ponsel: kamera untuk mengambil foto absensi, GPS untuk memastikan lokasi, dan tombol sentuh yang nyaman.
 
 - **Backend**: PHP 8.3+ dengan arsitektur MVC buatan sendiri (Router, Controller, Service, Repository, Domain, View) — tanpa Laravel/Symfony.
 - **Frontend**: Tailwind CSS + JavaScript vanilla (tanpa jQuery/DataTables), aset lokal agar aplikasi dapat berjalan offline/ramah hosting.
-- **Fokus utama**: absensi berbasis wajah & lokasi, kalkulasi gaji harian otomatis, slip gaji per periode, dan alur persetujuan pengajuan.
+- **Fokus utama**: absensi berbasis foto kamera & lokasi, kalkulasi gaji harian otomatis, slip gaji per periode, dan alur persetujuan pengajuan.
 
 ## Fitur
 
@@ -34,16 +34,15 @@ Absensi Online dirancang untuk karyawan yang bekerja di lapangan maupun kantor. 
 - Badge status konsisten (hadir, terlambat, cuti/izin/sakit, alpha, pending/approved/rejected).
 
 ### 2. Absensi Karyawan (Inti)
-- **Satu langkah**: cukup tekan **Clock In / Clock Out**; halaman menyiapkan kamera otomatis, mengambil foto + descriptor wajah, dan mengambil koordinat GPS saat tombol ditekan (tanpa langkah verifikasi terpisah).
+- **Satu langkah**: cukup tekan **Clock In / Clock Out**; halaman menyiapkan kamera otomatis, mengambil foto dan koordinat GPS saat tombol ditekan (tanpa langkah verifikasi terpisah).
 - **Clock in** dan **clock out** satu kali per tanggal per karyawan.
-- **Verifikasi wajah**: kamera (`getUserMedia`) mengambil wajah, descriptor dibandingkan dengan template wajah karyawan yang tersimpan; fallback unggah foto (`capture="user"`). Validasi akhir selalu dilakukan di server.
-- **Data lokasi GPS**: koordinat dari `navigator.geolocation`, server menghitung jarak (haversine) ke lokasi kantor dan menolak bila di luar radius. Koordinat manual tetap tersedia sebagai opsi dev.
+- **Foto & lokasi GPS**: kamera (`getUserMedia`) mengambil foto sebagai bukti absensi; koordinat dari `navigator.geolocation`, server menghitung jarak (haversine) ke lokasi kantor dan menolak bila di luar radius. Absensi web wajib menyertakan foto dari kamera; API menerima foto opsional. Tidak ada fallback upload foto atau isian koordinat manual — validasi akhir selalu di server.
 - Status otomatis: `hadir` atau `terlambat` berdasarkan jam masuk + toleransi.
 - Riwayat absensi: admin melihat semua, karyawan melihat riwayat sendiri.
 
 ### 3. Data Master & Akun
 - **Divisi**: CRUD master divisi (aktif/nonaktif). Divisi nonaktif tidak dapat dipilih untuk penugasan baru, tetapi karyawan yang sudah berada di divisi tersebut tetap dapat disimpan. Divisi yang masih dipakai karyawan tidak dapat dihapus.
-- **Data karyawan**: NIP/kode (wajib, unik, maks. 30 karakter), nama, **divisi** (wajib), kategori (**Tetap**, **Kontrak**, **Harian**), jabatan, kontak, tanggal masuk, status aktif, enrollment wajah, akun login (opsional, tertaut 1:1).
+- **Data karyawan**: NIP/kode (wajib, unik, maks. 30 karakter), nama, **divisi** (wajib), kategori (**Tetap**, **Kontrak**, **Harian**), jabatan, kontak, tanggal masuk, status aktif, akun login (opsional, tertaut 1:1).
 - **Registrasi & tambah pengguna terpadu**: formulir registrasi publik maupun tambah pengguna admin sekaligus membuat akun + data karyawan yang tertaut dalam satu transaksi (NIP, kategori, dan divisi wajib). Registrasi publik menghasilkan akun & karyawan nonaktif sampai diaktifkan admin; aktivasi/nonaktivasi akun menyinkronkan status karyawan.
 - **Backfill otomatis**: user lama yang belum punya data karyawan dibuatkan karyawan aktif/nonaktif mengikuti akunnya dengan NIP sementara `USR-<id>` (idempotent saat boot/seed).
 - **Setting upah harian**:
@@ -72,7 +71,7 @@ Tiga peran tersedia: **superadmin**, **admin**, **user**. Hak akses diatur per p
 
 ### 7. Pendukung
 - Autentikasi dengan rate limiting percobaan login, CSRF protection, sesi aman.
-- Setting absensi (koordinat kantor, radius, jam masuk, toleransi keterlambatan, threshold wajah, tarif lembur).
+- Setting absensi (koordinat kantor, radius, jam masuk, toleransi keterlambatan, tarif lembur).
 - Backup & restore (dump SQL + uploads), backup otomatis harian dengan retensi.
 - REST API v1 dengan API client key + dokumentasi Swagger UI (OpenAPI 3.1); tautan **API Docs** di ikon topbar dan dashboard hanya tampil untuk **superadmin**, sedangkan URL `/docs/` tetap tersedia langsung.
 - Pengguna: kelola akun (sekaligus data karyawan), profil, ganti password; aktivasi akun menyinkronkan karyawan tertaut.
@@ -153,18 +152,18 @@ php -S 127.0.0.1:8000 -t public public/router.php
 composer test
 ```
 
-> **Catatan kamera & GPS**: browser hanya mengizinkan `getUserMedia` dan `navigator.geolocation` pada secure context (HTTPS atau `localhost`/`127.0.0.1`). Untuk pengujian di HP fisik gunakan `localhost` atau HTTPS tunnel.
+> **Catatan kamera & GPS**: browser hanya mengizinkan `getUserMedia` dan `navigator.geolocation` pada secure context (HTTPS atau `localhost`/`127.0.0.1`). Untuk pengujian di HP fisik gunakan `localhost` atau HTTPS tunnel. Tanpa itu kamera & GPS diblokir browser sehingga absensi web tidak dapat dilakukan (tidak ada fallback upload/koordinat manual).
 
 ## Konfigurasi
 
 - `config/app.php` — konstanta aplikasi: `APP_NAME`, `APP_SHORT`, `APP_VERSION`, cookie `ABS-SESSION`, `ABS-FLASH`, `ABS-CSRF`, durasi sesi, path upload & backup.
 - `config/database.php` — koneksi PDO dari `$_ENV` (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_NAME_TEST`).
-- Setting runtime di `app_settings` (dikelola superadmin di `/permissions`): koordinat kantor, radius absensi (default 100 m), jam masuk (default 08:00), toleransi keterlambatan (default 15 menit), threshold verifikasi wajah (default 0.6), tarif lembur per jam, izin registrasi publik.
+- Setting runtime di `app_settings` (dikelola superadmin di `/permissions`): koordinat kantor, radius absensi (default 100 m), jam masuk (default 08:00), toleransi keterlambatan (default 15 menit), tarif lembur per jam, izin registrasi publik.
 
 ## Aturan Bisnis Ringkas
 
 1. **Absensi per tanggal**: satu baris per karyawan per tanggal; clock out hanya setelah clock in.
-2. **Wajah & GPS wajib lolos di server**: jarak wajah ≤ threshold dan jarak lokasi ≤ radius kantor.
+2. **Foto kamera & GPS wajib lolos di server**: foto kamera valid (wajib di web, opsional di API) dan jarak lokasi ≤ radius kantor.
 3. **Keterlambatan**: clock in setelah jam masuk + toleransi → status `terlambat`, selain itu `hadir`.
 4. **Upah efektif**: baris perorangan aktif > baris global aktif pada tanggal tersebut.
 5. **Karyawan & divisi**: NIP dan divisi wajib; NIP unik maks. 30 karakter. Divisi nonaktif tidak dapat dipakai untuk penugasan baru. Registrasi publik dan tambah pengguna admin membuat akun + karyawan secara atomik; aktivasi akun menyinkronkan status karyawan.

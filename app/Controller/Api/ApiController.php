@@ -136,8 +136,6 @@ abstract class ApiController
             "phone" => $employee->phone,
             "join_date" => $employee->joinDate,
             "is_active" => $employee->isActive,
-            "has_face_template" => $employee->hasFaceTemplate(),
-            "face_photo" => $employee->facePhoto,
             "created_at" => $employee->createdAt,
             "updated_at" => $employee->updatedAt,
         ];
@@ -172,8 +170,6 @@ abstract class ApiController
             "clock_out_lng" => $attendance->clockOutLng,
             "clock_in_distance_m" => $attendance->clockInDistanceM,
             "clock_out_distance_m" => $attendance->clockOutDistanceM,
-            "clock_in_face_score" => $attendance->clockInFaceScore,
-            "clock_out_face_score" => $attendance->clockOutFaceScore,
             "status" => $attendance->status,
             "notes" => $attendance->notes,
         ];

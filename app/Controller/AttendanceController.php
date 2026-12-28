@@ -45,7 +45,6 @@ class AttendanceController
                 "work_start" => $settings->workStartTime(),
                 "late_tolerance" => $settings->lateToleranceMin(),
             ],
-            "hasFace" => $employee->hasFaceTemplate(),
         ]);
     }
 
@@ -123,12 +122,12 @@ class AttendanceController
 
         try {
             $service = new AttendanceService($pdo);
+            $photoData = $_POST["photo_data"] ?? null;
             $params = [
                 $employee->id,
-                $_POST["descriptor"] ?? "",
                 $_POST["lat"] ?? "",
                 $_POST["lng"] ?? "",
-                $_FILES["photo"] ?? null,
+                is_string($photoData) ? $photoData : null,
             ];
 
             if ($isClockIn) {

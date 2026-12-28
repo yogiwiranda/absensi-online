@@ -85,9 +85,4 @@ $hasSelectableDivision = $activeDivisions !== [] || ($employee?->divisionId !== 
         <button type="submit" class="btn btn-primary btn-block"<?= $hasSelectableDivision ? "" : " disabled" ?>><?= absIcon("check", "h-4 w-4") ?> Simpan</button>
     </form>
 </section>
-<div class="flex gap-2">
-    <a class="btn btn-secondary flex-1" href="/employees">Kembali</a>
-    <?php if ($isEdit): ?>
-        <a class="btn btn-secondary flex-1" href="/employees/<?= (int) $employee->id ?>/face">Enrollment Wajah</a>
-    <?php endif; ?>
-</div>
+<a class="btn btn-secondary btn-block" href="/employees">Kembali</a>

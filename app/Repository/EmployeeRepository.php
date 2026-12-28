@@ -103,8 +103,8 @@ class EmployeeRepository
     public function create(array $data): Employee
     {
         $stmt = $this->pdo->prepare(
-            "INSERT INTO employees (user_id, division_id, nip, name, category, position, phone, join_date, is_active, face_descriptor, face_photo, is_dummy)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            "INSERT INTO employees (user_id, division_id, nip, name, category, position, phone, join_date, is_active, is_dummy)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
         $stmt->execute([
             $data["user_id"] ?? null,
@@ -116,8 +116,6 @@ class EmployeeRepository
             $data["phone"] ?? null,
             $data["join_date"] ?? null,
             !empty($data["is_active"]) ? 1 : 0,
-            $data["face_descriptor"] ?? null,
-            $data["face_photo"] ?? null,
             !empty($data["is_dummy"]) ? 1 : 0,
         ]);
 
@@ -143,12 +141,6 @@ class EmployeeRepository
             !empty($data["is_active"]) ? 1 : 0,
             $id,
         ]);
-    }
-
-    public function updateFace(int $id, ?string $descriptor, ?string $photo): void
-    {
-        $this->pdo->prepare("UPDATE employees SET face_descriptor = ?, face_photo = ? WHERE id = ?")
-            ->execute([$descriptor, $photo, $id]);
     }
 
     public function updateIsActive(int $id, bool $isActive): void

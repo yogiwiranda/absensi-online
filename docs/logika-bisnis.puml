@@ -1,6 +1,6 @@
 ' =====================================================================
 ' Absensi Online — Diagram Logika Bisnis (PlantUML)
-' Berisi: alur login/RBAC, absensi (wajah + GPS), kalkulasi gaji &
+' Berisi: alur login/RBAC, absensi (foto kamera + GPS), kalkulasi gaji &
 ' slip gaji harian, alur pengajuan cuti/izin/sakit & lembur, ER DB.
 ' =====================================================================
 
@@ -73,19 +73,18 @@ stop
 @enduml
 
 @startuml Alur Absensi Clock In dan Clock Out
-title Alur Absensi — Clock In / Clock Out (Verifikasi Wajah + GPS)
+title Alur Absensi — Clock In / Clock Out (Foto Kamera + GPS)
 
 start
 :Karyawan buka halaman Absensi (kamera disiapkan otomatis);
 :Karyawan tekan tombol Clock In / Clock Out;
-:Kamera ambil foto -> descriptor 128-d (fallback unggah foto);
-:Lokasi navigator.geolocation -> lat/lng (fallback koordinat manual dev);
+:Kamera ambil foto (data URL JPEG) + lokasi GPS -> lat/lng;
 if (Aksi?) then (Clock In)
   if (Sudah ada absensi hari ini?) then (ya)
     :Tolak: sudah clock in;
     stop
   else (tidak)
-    :Kirim descriptor, foto, lat/lng ke server;
+    :Kirim foto, lat/lng ke server (web wajib foto, API opsional);
   endif
 else (Clock Out)
   if (Sudah clock in hari ini?) then (tidak)
@@ -96,22 +95,16 @@ else (Clock Out)
       :Tolak: sudah clock out;
       stop
     else (tidak)
-      :Kirim descriptor, foto, lat/lng ke server;
+      :Kirim foto, lat/lng ke server (web wajib foto, API opsional);
     endif
   endif
 endif
 
 note right: Semua validasi diulang di server —\njangan percaya klaim klien.
 
-:Server: cek enrollment wajah karyawan;
-if (employees.face_descriptor tersedia?) then (tidak)
-  :Tolak: arahkan admin untuk enrollment wajah;
-  stop
-else (ya)
-endif
-:Server: hitung jarak Euclidean descriptor vs face_descriptor;
-if (distance <= face_match_threshold?) then (tidak)
-  :Tolak: verifikasi wajah gagal;
+:Server: validasi data URL foto (JPEG/PNG/WEBP, maks 2 MB) & simpan bukti;
+if (Foto valid? (wajib di web, opsional di API)) then (tidak)
+  :Tolak: foto tidak valid / wajib diambil;
   stop
 else (ya)
 endif
@@ -128,9 +121,9 @@ if (Clock In?) then (ya)
   else (tidak)
     :status = hadir;
   endif
-  :Simpan attendances: clock_in_at, koordinat, jarak, skor wajah, foto;
+  :Simpan attendances: clock_in_at, koordinat, jarak, foto;
 else (Clock Out)
-  :Update attendances: clock_out_at, koordinat, jarak, skor wajah, foto;
+  :Update attendances: clock_out_at, koordinat, jarak, foto;
 endif
 :Tampilkan konfirmasi sukses;
 stop
@@ -321,8 +314,6 @@ entity "employees" as employees {
   phone : VARCHAR(30)
   join_date : DATE
   is_active : TINYINT(1)
-  face_descriptor : JSON/TEXT NULL
-  face_photo : VARCHAR(255) NULL
   is_dummy : TINYINT(1)
 }
 
@@ -352,8 +343,6 @@ entity "attendances" as attendances {
   clock_out_distance_m : INT
   clock_in_photo : VARCHAR(255) NULL
   clock_out_photo : VARCHAR(255) NULL
-  clock_in_face_score : DECIMAL(5,4)
-  clock_out_face_score : DECIMAL(5,4)
   status : ENUM(hadir, terlambat, cuti, izin, sakit, alpha)
   notes : TEXT NULL
 }

@@ -79,7 +79,6 @@ if ($adminItems !== []) {
 <meta name="theme-color" content="#0f172a">
 <title><?= e(($pageTitle ?? "Beranda") . " — " . APP_NAME) ?></title>
 <link rel="stylesheet" href="/css/app.css?v=<?= (int) @filemtime(__DIR__ . "/../../public/css/app.css") ?>">
-<script src="/js/face.js?v=<?= (int) @filemtime(__DIR__ . "/../../public/js/face.js") ?>" defer></script>
 </head>
 <body class="min-h-screen bg-slate-200 text-slate-800">
 <div class="relative mx-auto flex min-h-screen w-full max-w-md flex-col bg-slate-50 shadow-xl">

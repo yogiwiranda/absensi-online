@@ -32,52 +32,53 @@ class AttendanceService
 
     public function clockIn(
         int $employeeId,
-        mixed $descriptor,
         mixed $lat,
         mixed $lng,
-        ?array $photoFile = null,
-        ?string $now = null
+        ?string $photoData = null,
+        ?string $now = null,
+        bool $requirePhoto = true
     ): Attendance {
-        $employee = $this->requireActiveEmployee($employeeId);
+        $this->requireActiveEmployee($employeeId);
         [$date, $dateTime] = $this->resolveNow($now);
 
         if ($this->repository->findByEmployeeDate($employeeId, $date) !== null) {
             throw new ValidationException("Anda sudah melakukan clock in hari ini");
         }
 
-        $faceScore = $this->verifyFace($employee, $descriptor);
         [$latitude, $longitude, $distance] = $this->verifyLocation($lat, $lng);
-
-        $photo = null;
-        if (Image::hasUpload($photoFile)) {
-            $photo = "attendance/" . Image::upload($photoFile, rtrim(UPLOAD_PATH, "/") . "/attendance");
-        }
+        $photo = $this->storePhoto($photoData, $requirePhoto);
 
         $status = $this->isLate($dateTime) ? "terlambat" : "hadir";
 
-        return $this->repository->create([
-            "employee_id" => $employeeId,
-            "attendance_date" => $date,
-            "clock_in_at" => $dateTime,
-            "clock_in_lat" => round($latitude, 7),
-            "clock_in_lng" => round($longitude, 7),
-            "clock_in_distance_m" => $distance,
-            "clock_in_photo" => $photo,
-            "clock_in_face_score" => $faceScore,
-            "status" => $status,
-            "notes" => null,
-        ]);
+        try {
+            return $this->repository->create([
+                "employee_id" => $employeeId,
+                "attendance_date" => $date,
+                "clock_in_at" => $dateTime,
+                "clock_in_lat" => round($latitude, 7),
+                "clock_in_lng" => round($longitude, 7),
+                "clock_in_distance_m" => $distance,
+                "clock_in_photo" => $photo,
+                "status" => $status,
+                "notes" => null,
+            ]);
+        } catch (\Throwable $exception) {
+            if ($photo !== null) {
+                Image::delete($photo);
+            }
+            throw $exception;
+        }
     }
 
     public function clockOut(
         int $employeeId,
-        mixed $descriptor,
         mixed $lat,
         mixed $lng,
-        ?array $photoFile = null,
-        ?string $now = null
+        ?string $photoData = null,
+        ?string $now = null,
+        bool $requirePhoto = true
     ): Attendance {
-        $employee = $this->requireActiveEmployee($employeeId);
+        $this->requireActiveEmployee($employeeId);
         [$date, $dateTime] = $this->resolveNow($now);
 
         $attendance = $this->repository->findByEmployeeDate($employeeId, $date);
@@ -88,22 +89,23 @@ class AttendanceService
             throw new ValidationException("Anda sudah melakukan clock out hari ini");
         }
 
-        $faceScore = $this->verifyFace($employee, $descriptor);
         [$latitude, $longitude, $distance] = $this->verifyLocation($lat, $lng);
+        $photo = $this->storePhoto($photoData, $requirePhoto);
 
-        $photo = null;
-        if (Image::hasUpload($photoFile)) {
-            $photo = "attendance/" . Image::upload($photoFile, rtrim(UPLOAD_PATH, "/") . "/attendance");
+        try {
+            $this->repository->updateClockOut($attendance->id, [
+                "clock_out_at" => $dateTime,
+                "clock_out_lat" => round($latitude, 7),
+                "clock_out_lng" => round($longitude, 7),
+                "clock_out_distance_m" => $distance,
+                "clock_out_photo" => $photo,
+            ]);
+        } catch (\Throwable $exception) {
+            if ($photo !== null) {
+                Image::delete($photo);
+            }
+            throw $exception;
         }
-
-        $this->repository->updateClockOut($attendance->id, [
-            "clock_out_at" => $dateTime,
-            "clock_out_lat" => round($latitude, 7),
-            "clock_out_lng" => round($longitude, 7),
-            "clock_out_distance_m" => $distance,
-            "clock_out_photo" => $photo,
-            "clock_out_face_score" => $faceScore,
-        ]);
 
         return $this->repository->findById($attendance->id);
     }
@@ -127,34 +129,6 @@ class AttendanceService
     public function adminList(?int $employeeId = null, ?string $from = null, ?string $to = null, ?string $status = null, ?int $limit = null): array
     {
         return $this->repository->findAll($employeeId, $from, $to, $status, $limit);
-    }
-
-    public function verifyFace(\Programmerkeren\AbsensiOnline\Domain\Employee $employee, mixed $descriptor): float
-    {
-        if (!$employee->hasFaceTemplate()) {
-            throw new ValidationException("Wajah karyawan belum terdaftar. Hubungi admin untuk enrollment wajah.");
-        }
-
-        $stored = $employee->descriptorVector();
-        if ($stored === null) {
-            throw new ValidationException("Data wajah karyawan rusak. Hubungi admin untuk enrollment ulang.");
-        }
-
-        $probe = EmployeeService::parseDescriptor($descriptor);
-        if (count($probe) !== count($stored)) {
-            throw new ValidationException("Data verifikasi wajah tidak valid (descriptor 128 dimensi)");
-        }
-
-        $distance = self::euclideanDistance($probe, $stored);
-        $threshold = $this->settings->faceMatchThreshold();
-
-        if ($distance > $threshold) {
-            throw new ValidationException(
-                "Verifikasi wajah gagal (jarak " . round($distance, 4) . " > batas " . $threshold . ")"
-            );
-        }
-
-        return round($distance, 4);
     }
 
     /**
@@ -189,17 +163,6 @@ class AttendanceService
         return [$latitude, $longitude, (int) round($distance)];
     }
 
-    public static function euclideanDistance(array $a, array $b): float
-    {
-        $sum = 0.0;
-        foreach ($a as $i => $value) {
-            $diff = (float) $value - (float) ($b[$i] ?? 0.0);
-            $sum += $diff * $diff;
-        }
-
-        return sqrt($sum);
-    }
-
     public static function haversineMeters(float $lat1, float $lng1, float $lat2, float $lng2): float
     {
         $dLat = deg2rad($lat2 - $lat1);
@@ -227,6 +190,20 @@ class AttendanceService
         }
 
         return $employee;
+    }
+
+    private function storePhoto(?string $photoData, bool $requirePhoto): ?string
+    {
+        $photoData = $photoData === null ? "" : trim($photoData);
+        if ($photoData === "") {
+            if ($requirePhoto) {
+                throw new ValidationException("Foto dari kamera wajib diambil");
+            }
+
+            return null;
+        }
+
+        return "attendance/" . Image::fromDataUrl($photoData, rtrim(UPLOAD_PATH, "/") . "/attendance");
     }
 
     /** @return array{0: string, 1: string} */
