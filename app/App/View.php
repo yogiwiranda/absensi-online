@@ -8,6 +8,7 @@ class View
 {
     public static mixed $lastJson = null;
     public static int $lastStatus = 200;
+    public static ?string $lastRedirect = null;
 
     public static function render(string $view, array $model = []): void
     {
@@ -67,10 +68,13 @@ class View
     {
         self::$lastJson = null;
         self::$lastStatus = 200;
+        self::$lastRedirect = null;
     }
 
     public static function redirect(string $url): void
     {
+        self::$lastRedirect = $url;
+
         if (getenv("mode") === "test") {
             return;
         }

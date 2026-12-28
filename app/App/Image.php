@@ -21,6 +21,11 @@ class Image
         "image/webp" => "webp",
     ];
 
+    private const MAX_SIDE = 1280;
+    private const WEBP_QUALITY = 80;
+    private const JPEG_FALLBACK_QUALITY = 78;
+    private const MAX_PIXELS = 25_000_000;
+
     public static function upload(array $file, string $directory, int $maxBytes = 2_000_000): string
     {
         if (($file["error"] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
@@ -84,16 +89,87 @@ class Image
             throw new ValidationException("Format foto tidak didukung (JPEG/PNG/WEBP)");
         }
 
+        $width = (int) ($info[0] ?? 0);
+        $height = (int) ($info[1] ?? 0);
+        if ($width <= 0 || $height <= 0 || ($width * $height) > self::MAX_PIXELS) {
+            throw new ValidationException("Resolusi foto terlalu besar (maks 25 MP)");
+        }
+
+        if (!function_exists("imagecreatefromstring") || !function_exists("imagejpeg")) {
+            throw new ValidationException("Pemrosesan gambar tidak tersedia di server");
+        }
+
         if (!is_dir($directory)) {
             mkdir($directory, 0775, true);
         }
+        $directory = rtrim($directory, "/");
 
-        $filename = uniqid("img_", true) . "." . self::DATA_URL_MIMES[$mime];
-        if (file_put_contents(rtrim($directory, "/") . "/" . $filename, $binary, LOCK_EX) === false) {
+        $source = @imagecreatefromstring($binary);
+        if ($source === false) {
+            throw new ValidationException("Data foto tidak valid");
+        }
+
+        $sourceWidth = imagesx($source);
+        $sourceHeight = imagesy($source);
+        $scale = min(1.0, self::MAX_SIDE / max($sourceWidth, $sourceHeight));
+        $targetWidth = max(1, (int) round($sourceWidth * $scale));
+        $targetHeight = max(1, (int) round($sourceHeight * $scale));
+
+        $target = imagecreatetruecolor($targetWidth, $targetHeight);
+        if ($target === false) {
+            imagedestroy($source);
+            throw new ValidationException("Gagal memproses foto");
+        }
+
+        imagealphablending($target, false);
+        imagesavealpha($target, true);
+        $transparent = imagecolorallocatealpha($target, 0, 0, 0, 127);
+        if ($transparent !== false) {
+            imagefill($target, 0, 0, $transparent);
+        }
+        imagecopyresampled($target, $source, 0, 0, 0, 0, $targetWidth, $targetHeight, $sourceWidth, $sourceHeight);
+        imagedestroy($source);
+
+        $baseName = uniqid("img_", true);
+        $webpSupported = function_exists("imagewebp");
+        if ($webpSupported) {
+            $webpPath = $directory . "/" . $baseName . ".webp";
+            $webpSaved = @imagewebp($target, $webpPath, self::WEBP_QUALITY);
+            if ($webpSaved && is_file($webpPath) && (int) @filesize($webpPath) > 0) {
+                imagedestroy($target);
+
+                return $baseName . ".webp";
+            }
+            if (is_file($webpPath)) {
+                @unlink($webpPath);
+            }
+        }
+
+        $jpegFilename = $baseName . ".jpg";
+        $jpegPath = $directory . "/" . $jpegFilename;
+        $jpegSaved = @imagejpeg($target, $jpegPath, self::JPEG_FALLBACK_QUALITY);
+        imagedestroy($target);
+        if (!$jpegSaved || !is_file($jpegPath) || (int) @filesize($jpegPath) === 0) {
+            if (is_file($jpegPath)) {
+                @unlink($jpegPath);
+            }
             throw new ValidationException("Gagal menyimpan foto");
         }
 
-        return $filename;
+        Logging::get("app")->warning("Konversi WebP gagal, foto disimpan sebagai JPEG", ["file" => $jpegFilename]);
+
+        return $jpegFilename;
+    }
+
+    public static function mimeForPath(string $path): string
+    {
+        return match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+            "jpg", "jpeg" => "image/jpeg",
+            "png" => "image/png",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            default => "application/octet-stream",
+        };
     }
 
     public static function delete(string $path): void

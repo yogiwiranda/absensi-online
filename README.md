@@ -36,7 +36,9 @@ Absensi Online dirancang untuk karyawan yang bekerja di lapangan maupun kantor. 
 ### 2. Absensi Karyawan (Inti)
 - **Satu langkah**: cukup tekan **Clock In / Clock Out**; halaman menyiapkan kamera otomatis, mengambil foto dan koordinat GPS saat tombol ditekan (tanpa langkah verifikasi terpisah).
 - **Clock in** dan **clock out** satu kali per tanggal per karyawan.
-- **Foto & lokasi GPS**: kamera (`getUserMedia`) mengambil foto sebagai bukti absensi; koordinat dari `navigator.geolocation`, server menghitung jarak (haversine) ke lokasi kantor dan menolak bila di luar radius. Absensi web wajib menyertakan foto dari kamera; API menerima foto opsional. Tidak ada fallback upload foto atau isian koordinat manual — validasi akhir selalu di server.
+- **Foto & lokasi GPS**: kamera (`getUserMedia`) mengambil foto sebagai bukti absensi (canvas maks 1280 px); koordinat dari `navigator.geolocation`, server menghitung jarak (haversine) ke lokasi kantor dan menolak bila di luar radius. Absensi web wajib menyertakan foto dari kamera; API menerima foto opsional. Tidak ada fallback upload foto atau isian koordinat manual — validasi akhir selalu di server.
+- **Kompresi WebP**: foto absensi baru disimpan server sebagai WebP (maks 1280 px, kualitas 80; fallback JPEG bila ekstensi WebP tidak tersedia) sehingga hemat penyimpanan; foto lama tetap format aslinya.
+- **Arsip cloud opsional**: foto lebih tua dari masa arsip (default 90 hari) dapat diunggah otomatis ke Backblaze B2 (bucket private, kredensial di `.env`), lalu file lokal dihapus setelah upload terverifikasi. Foto arsip tetap bisa dibuka lewat route terproteksi (`/attendances/{id}/photo/{in|out}`) yang mengarah ke URL unduh B2 bertoken singkat.
 - Status otomatis: `hadir` atau `terlambat` berdasarkan jam masuk + toleransi.
 - Riwayat absensi: admin melihat semua, karyawan melihat riwayat sendiri.
 
@@ -73,6 +75,7 @@ Tiga peran tersedia: **superadmin**, **admin**, **user**. Hak akses diatur per p
 - Autentikasi dengan rate limiting percobaan login, CSRF protection, sesi aman.
 - Setting absensi (koordinat kantor, radius, jam masuk, toleransi keterlambatan, tarif lembur).
 - Backup & restore (dump SQL + uploads), backup otomatis harian dengan retensi.
+- Arsip foto absensi ke Backblaze B2: aktif/nonaktif + masa arsip + Tes Koneksi B2 + Jalankan Sekarang di menu **Backup**; proses otomatis harian lazy tanpa cron.
 - REST API v1 dengan API client key + dokumentasi Swagger UI (OpenAPI 3.1); tautan **API Docs** di ikon topbar dan dashboard hanya tampil untuk **superadmin**, sedangkan URL `/docs/` tetap tersedia langsung.
 - Pengguna: kelola akun (sekaligus data karyawan), profil, ganti password; aktivasi akun menyinkronkan karyawan tertaut.
 
@@ -123,7 +126,7 @@ app/
   Service/        Validasi + transaksi + logika bisnis
   View/           Template mobile (header bottom-nav, footer, modul)
   routes.php      Definisi seluruh route
-config/           app.php (konstanta), database.php
+config/           app.php (konstanta), b2.php (env B2), database.php
 public/           Document root: index.php, router.php, css/, js/, uploads/, docs/
 scripts/          seed.php (migrasi + seed), build-deploy.php
 storage/backups/  Hasil backup
@@ -158,7 +161,8 @@ composer test
 
 - `config/app.php` — konstanta aplikasi: `APP_NAME`, `APP_SHORT`, `APP_VERSION`, cookie `ABS-SESSION`, `ABS-FLASH`, `ABS-CSRF`, durasi sesi, path upload & backup.
 - `config/database.php` — koneksi PDO dari `$_ENV` (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_NAME_TEST`).
-- Setting runtime di `app_settings` (dikelola superadmin di `/permissions`): koordinat kantor, radius absensi (default 100 m), jam masuk (default 08:00), toleransi keterlambatan (default 15 menit), tarif lembur per jam, izin registrasi publik.
+- `config/b2.php` — kredensial Backblaze B2 dari `.env` (`B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_BUCKET_NAME`, `B2_BUCKET_ID`; opsional `B2_AUTH_BASE_URL` untuk mock server). Kredensial tidak disimpan di database/backup.
+- Setting runtime di `app_settings`: koordinat kantor, radius absensi (default 100 m), jam masuk (default 08:00), toleransi keterlambatan (default 15 menit), tarif lembur per jam, izin registrasi publik (dikelola superadmin di `/permissions`), serta arsip foto (`photo_archive_enabled` default nonaktif, `photo_archive_days` default 90, `photo_archive_last_run` — dikelola di menu **Backup**).
 
 ## Aturan Bisnis Ringkas
 
@@ -174,6 +178,7 @@ composer test
 10. **Persetujuan**: pengajuan cuti/izin/sakit & lembur disetujui admin/superadmin; tidak boleh menyetujui pengajuan sendiri.
 11. **Akses slip**: role `user` yang tertaut ke data karyawan hanya bisa melihat slip miliknya sendiri dan hanya bila periode penggajian sudah berstatus `final` (draft → 403); admin/pengelola payroll tetap melihat semua status.
 12. **Dokumentasi API**: tautan API Docs hanya untuk superadmin; URL `/docs/` tetap dapat diakses langsung.
+13. **Foto WebP & arsip B2**: foto absensi baru disimpan sebagai WebP (maks 1280 px); bila arsip B2 aktif, foto lebih tua dari masa arsip diunggah ke B2, ditandai `clock_in_cloud_at`/`clock_out_cloud_at`, lalu file lokal dihapus hanya setelah upload terverifikasi. File lokal yang gagal diunggah tetap utuh. Akses foto wajib login (pemilik atau pengelola absensi).
 
 Lihat diagram lengkap di `docs/logika-bisnis.puml`.
 
@@ -181,7 +186,7 @@ Lihat diagram lengkap di `docs/logika-bisnis.puml`.
 
 - [`AGENTS.md`](AGENTS.md) — konvensi teknis, arsitektur, skema DB, aturan bisnis, RBAC, workflow pengembangan.
 - [`docs/logika-bisnis.puml`](docs/logika-bisnis.puml) — diagram PlantUML: alur login/RBAC, absensi, kalkulasi gaji & slip, approval pengajuan, dan ER database.
-- `PANDUAN-DEPLOY-HOSTING.md` — panduan deploy ke shared hosting (direcanakan).
+- [`PANDUAN-DEPLOY-HOSTING.md`](PANDUAN-DEPLOY-HOSTING.md) — panduan deploy ke shared hosting, termasuk setup arsip foto Backblaze B2.
 
 ## Status Pengembangan
 

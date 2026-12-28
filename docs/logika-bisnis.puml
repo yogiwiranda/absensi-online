@@ -1,7 +1,8 @@
 ' =====================================================================
 ' Absensi Online — Diagram Logika Bisnis (PlantUML)
-' Berisi: alur login/RBAC, absensi (foto kamera + GPS), kalkulasi gaji &
-' slip gaji harian, alur pengajuan cuti/izin/sakit & lembur, ER DB.
+' Berisi: alur login/RBAC, absensi (foto kamera + GPS + WebP), arsip foto
+' ke Backblaze B2, kalkulasi gaji & slip gaji harian, alur pengajuan
+' cuti/izin/sakit & lembur, ER DB.
 ' =====================================================================
 
 @startuml Alur Login dan RBAC
@@ -78,7 +79,7 @@ title Alur Absensi — Clock In / Clock Out (Foto Kamera + GPS)
 start
 :Karyawan buka halaman Absensi (kamera disiapkan otomatis);
 :Karyawan tekan tombol Clock In / Clock Out;
-:Kamera ambil foto (data URL JPEG) + lokasi GPS -> lat/lng;
+:Kamera ambil foto (canvas maks 1280 px -> data URL JPEG) + lokasi GPS -> lat/lng;
 if (Aksi?) then (Clock In)
   if (Sudah ada absensi hari ini?) then (ya)
     :Tolak: sudah clock in;
@@ -102,7 +103,7 @@ endif
 
 note right: Semua validasi diulang di server —\njangan percaya klaim klien.
 
-:Server: validasi data URL foto (JPEG/PNG/WEBP, maks 2 MB) & simpan bukti;
+:Server: validasi data URL foto (JPEG/PNG/WEBP, maks 2 MB, maks 25 MP), konversi ke WebP (maks 1280 px, kualitas 80; fallback JPEG) & simpan bukti;
 if (Foto valid? (wajib di web, opsional di API)) then (tidak)
   :Tolak: foto tidak valid / wajib diambil;
   stop
@@ -128,6 +129,49 @@ endif
 :Tampilkan konfirmasi sukses;
 stop
 
+@enduml
+
+@startuml Alur Arsip Foto Absensi ke Backblaze B2
+title Alur Arsip Foto Absensi ke Backblaze B2 (WebP > N hari)
+
+start
+:Request web masuk (boot public/index.php);
+:PhotoArchiveService::maybeAutoArchive() (lazy harian, lock flock);
+if (Arsip aktif & kredensial B2 lengkap & belum jalan hari ini?) then (tidak)
+  :Lewati;
+  stop
+else (ya)
+  :Ambil kandidat: attendance_date < hari ini - N hari,
+   sisi foto belum clock_*_cloud_at & file lokal ada (maks 50 file / 10 detik);
+endif
+
+while (Ada kandidat & belum lewat batas?) is (ya)
+  :Hitung SHA-1 & ukuran file; upload raw binary ke B2
+   (b2_authorize_account -> b2_get_upload_url -> upload);
+  if (Upload sukses & fileId + ukuran + SHA-1 cocok?) then (tidak)
+    :File lokal tetap utuh; cloud_at NULL; catat error;
+    if (5 gagal beruntun?) then (ya)
+      :Hentikan siklus lebih awal;
+      stop
+    endif
+  else (ya)
+    :UPDATE attendances SET clock_*_cloud_at = NOW()
+     WHERE id = ? AND clock_*_photo = ? AND cloud_at IS NULL;
+    if (rowCount = 1?) then (ya)
+      :Hapus file lokal (unlink);
+    else (tidak)
+      :File lokal dipertahankan; catat error;
+    endif
+  endif
+  :Lanjut ke file berikutnya;
+endwhile
+
+note right: Manual: menu Backup -> Jalankan Sekarang (maks 50 file / 15 detik).
+note right: Buka foto: GET /attendances/{id}/photo/{in|out}
+  -> pemilik/attendance.manage; file lokal disajikan langsung,
+  bila sudah diarsipkan -> redirect ke URL unduh B2 bertoken (5 menit).
+
+stop
 @enduml
 
 @startuml Alur Kalkulasi Gaji Harian dan Slip Gaji
@@ -350,6 +394,8 @@ entity "attendances" as attendances {
   clock_out_distance_m : INT
   clock_in_photo : VARCHAR(255) NULL
   clock_out_photo : VARCHAR(255) NULL
+  clock_in_cloud_at : DATETIME NULL
+  clock_out_cloud_at : DATETIME NULL
   status : ENUM(hadir, terlambat, cuti, izin, sakit, alpha)
   notes : TEXT NULL
 }

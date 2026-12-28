@@ -58,10 +58,10 @@ declare(strict_types=1);
                 <?php if ($record->clockInPhoto !== null || $record->clockOutPhoto !== null): ?>
                     <div class="mt-2 flex gap-2">
                         <?php if ($record->clockInPhoto !== null): ?>
-                            <a href="/uploads/<?= e($record->clockInPhoto) ?>" target="_blank" rel="noopener" class="chip">Foto In</a>
+                            <a href="/attendances/<?= (int) $record->id ?>/photo/in" target="_blank" rel="noopener" class="chip">Foto In</a>
                         <?php endif; ?>
                         <?php if ($record->clockOutPhoto !== null): ?>
-                            <a href="/uploads/<?= e($record->clockOutPhoto) ?>" target="_blank" rel="noopener" class="chip">Foto Out</a>
+                            <a href="/attendances/<?= (int) $record->id ?>/photo/out" target="_blank" rel="noopener" class="chip">Foto Out</a>
                         <?php endif; ?>
                     </div>
                 <?php endif; ?>

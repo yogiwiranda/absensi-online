@@ -60,10 +60,14 @@
       if (!video || !video.videoWidth || !video.videoHeight) {
         throw new Error("Kamera belum siap.");
       }
+      var maxSide = 1280;
+      var scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
+      var width = Math.max(1, Math.round(video.videoWidth * scale));
+      var height = Math.max(1, Math.round(video.videoHeight * scale));
       var canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext("2d").drawImage(video, 0, 0, width, height);
       return canvas.toDataURL("image/jpeg", typeof quality === "number" ? quality : 0.85);
     }
   };

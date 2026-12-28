@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Programmerkeren\AbsensiOnline\Controller;
 
 use Programmerkeren\AbsensiOnline\App\Flasher;
+use Programmerkeren\AbsensiOnline\App\Image;
+use Programmerkeren\AbsensiOnline\App\Logging;
 use Programmerkeren\AbsensiOnline\App\View;
 use Programmerkeren\AbsensiOnline\Config\Database;
 use Programmerkeren\AbsensiOnline\Domain\Employee;
 use Programmerkeren\AbsensiOnline\Exception\ValidationException;
+use Programmerkeren\AbsensiOnline\Repository\AttendanceRepository;
 use Programmerkeren\AbsensiOnline\Service\AttendanceService;
+use Programmerkeren\AbsensiOnline\Service\B2Client;
 use Programmerkeren\AbsensiOnline\Service\EmployeeService;
 use Programmerkeren\AbsensiOnline\Service\PermissionService;
 use Programmerkeren\AbsensiOnline\Service\SessionService;
@@ -106,6 +110,93 @@ class AttendanceController
                 "employee_id" => $employeeFilter,
             ],
         ]);
+    }
+
+    public function photo(int|string $id, string $side): void
+    {
+        $pdo = Database::getConnection(Database::defaultEnv());
+        $user = (new SessionService())->current();
+        if ($user === null) {
+            View::renderError(403);
+            return;
+        }
+
+        $side = strtolower($side);
+        if (!in_array($side, ["in", "out"], true)) {
+            View::renderError(404);
+            return;
+        }
+
+        $repository = new AttendanceRepository($pdo);
+        $state = $repository->findPhotoState((int) $id);
+        if ($state === null) {
+            View::renderError(404);
+            return;
+        }
+
+        $permissions = new PermissionService($pdo);
+        if (!$permissions->userHas($user, "attendance.manage")) {
+            $ownEmployee = (new EmployeeService($pdo))->findByUserId($user->id);
+            if ($ownEmployee === null || $ownEmployee->id !== (int) $state["employee_id"]) {
+                View::renderError(403);
+                return;
+            }
+        }
+
+        $photoPath = $side === "in" ? $state["clock_in_photo"] : $state["clock_out_photo"];
+        if (!is_string($photoPath) || $photoPath === "") {
+            View::renderError(404);
+            return;
+        }
+
+        if (preg_match('~^attendance/[A-Za-z0-9._-]+$~', $photoPath)) {
+            $full = rtrim(UPLOAD_PATH, "/") . "/" . $photoPath;
+            $content = is_file($full) ? @file_get_contents($full) : false;
+            if ($content !== false) {
+                $this->serveLocalPhoto($photoPath, $content);
+                return;
+            }
+        }
+
+        $config = getB2Config();
+        if (!B2Client::isConfigured($config)) {
+            View::renderError(404);
+            return;
+        }
+
+        try {
+            $url = $this->makeB2Client($config)->createDownloadUrl($photoPath, 300);
+        } catch (\Throwable $exception) {
+            Logging::get("app")->warning("Gagal membuat tautan unduh arsip foto B2", [
+                "attendance_id" => (int) $id,
+                "side" => $side,
+                "path" => $photoPath,
+                "error" => $exception->getMessage(),
+            ]);
+            View::renderError(404);
+            return;
+        }
+
+        header("Referrer-Policy: no-referrer");
+        View::redirect($url);
+    }
+
+    protected function makeB2Client(array $config): B2Client
+    {
+        return new B2Client($config);
+    }
+
+    private function serveLocalPhoto(string $photoPath, string $content): void
+    {
+        header("Content-Type: " . Image::mimeForPath($photoPath));
+        header("Content-Length: " . strlen($content));
+        header("Cache-Control: private, max-age=3600");
+        header("X-Content-Type-Options: nosniff");
+
+        echo $content;
+        if (getenv("mode") !== "test") {
+            exit();
+        }
     }
 
     private function submitClock(bool $isClockIn): void
