@@ -147,19 +147,21 @@ Tabel: `users` (`email` UNIQUE VARCHAR 254, role `superadmin/admin/user`, `is_ac
 
 ## Work State
 
-**Rilis v1.2.1 selesai (2026-12-26).** Perbaikan issue #7 terimplementasi & teruji:
-posisi toast flash (`.toast`) kini di bawah topbar dengan `top: calc(env(safe-area-inset-top, 0px) + 4.5rem)`
-sehingga tidak mepet/menutupi topbar pada perangkat mobile ber-notch; CSS Tailwind di-rebuild ke `public/css/app.css`.
-Verifikasi: CSS hasil build memuat aturan safe-area; **PHPUnit lulus 161 test, 849 assertion** (~27 detik);
-smoke web (login, flash toast markup di dashboard, aturan CSS tersaji) lulus dan server smoke dihentikan.
-Workflow GitHub: issue #7 → branch `fix/posisi-toast-safe-area` → PR #8 → merge squash `f624c94`
-di `main` → branch lokal/remote dihapus → bump `APP_VERSION` 1.2.1 + CHANGELOG + tag/release `v1.2.1`.
-**Build deploy terverifikasi:** `php scripts/build-deploy.php` → `Desktop/absensi-online-v1.2.1-deploy.zip`
-(1374 file, 6.569.447 byte, 0 BOM tersisa, semua self-verify lulus).
+**Rilis v1.2.2 selesai (2026-12-26).** Fitur issue #9 terimplementasi & teruji:
+flash notification server (`initFlash`) kini tampil sebagai modal alert di tengah layar ala Bootstrap
+(overlay gelap, kartu putih, ikon status berwarna, animasi fade + zoom, auto-close 4 detik atau tutup lewat
+tombol Tutup/Esc/klik luar); `window.absToast` untuk error kamera/GPS tetap toast kecil dengan posisi safe-area;
+tanpa library/CDN baru.
+Verifikasi: `node --check public/js/app.js` lolos; **PHPUnit lulus 161 test, 849 assertion**;
+smoke web (login, wrapper flash, logika modal JS, aturan CSS modal + `.toast` safe-area) lulus dan server smoke dihentikan.
+Workflow GitHub: issue #9 → branch `feat/flash-modal-bootstrap` → PR #10 → merge squash `7bfcfb4`
+di `main` → branch lokal/remote dihapus → bump `APP_VERSION` 1.2.2 + CHANGELOG + tag/release `v1.2.2`.
+**Build deploy terverifikasi:** `php scripts/build-deploy.php` → `Desktop/absensi-online-v1.2.2-deploy.zip`
+(1374 file, 6.570.991 byte, 0 BOM tersisa, semua self-verify lulus).
 
 ## Next Move (opsional / menunggu keputusan user):
 
-- Operasional hosting mengikuti `PANDUAN-DEPLOY-HOSTING.md` (ekstrak zip v1.2.1 ke `htdocs`, isi `.env`,
+- Operasional hosting mengikuti `PANDUAN-DEPLOY-HOSTING.md` (ekstrak zip v1.2.2 ke `htdocs`, isi `.env`,
   buka domain — boot menjalankan migrasi + seed + backfill karyawan otomatis; login `admin@local.com`/`admin123`,
   ganti password, atur koordinat/radius/jam masuk, aktifkan HTTPS untuk kamera/GPS).
 - Fitur lanjutan opsional: ekspor rekap Excel (PhpSpreadsheet sudah terpasang), dark mode, atau penyesuaian

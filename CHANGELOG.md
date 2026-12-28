@@ -4,6 +4,14 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.2.2] - 2026-12-26
+
+### Changed
+- Flash notification server (`Flasher`) kini tampil sebagai modal alert di tengah layar ala Bootstrap:
+  overlay gelap transparan, kartu putih dengan ikon status berwarna, animasi fade + zoom, serta tombol Tutup.
+  Modal hilang otomatis setelah 4 detik atau manual lewat tombol Tutup, klik area luar, atau tombol `Esc`.
+- `window.absToast` untuk pesan error kamera/GPS tetap berupa toast kecil dengan posisi safe-area.
+
 ## [1.2.1] - 2026-12-26
 
 ### Fixed
