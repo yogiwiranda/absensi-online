@@ -4,6 +4,32 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.3.0] - 2026-12-28
+
+### Added
+- Absensi web kini **wajib foto dari kamera** (`photo_data` data URL JPEG) + GPS otomatis (`navigator.geolocation`)
+  dalam satu ketukan; `window.AbsCamera` (`request`/`stop`/`captureDataUrl`) tersedia di `public/js/app.js`.
+- `Image::fromDataUrl()` memvalidasi dan menyimpan foto data URL (JPEG/PNG/WEBP, maks 2 MB) ke `public/uploads/attendance/`.
+- API v1 `POST /api/v1/attendances/clock-in` dan `clock-out`: `lat`/`lng` wajib, `photo` opsional; field lama
+  `descriptor` diabaikan. Spesifikasi OpenAPI dinaikkan ke 1.2.0.
+- Test foto kamera (wajib di web, opsional di API, validasi data URL) — total suite menjadi 161 test, 851 assertion.
+
+### Removed
+- Verifikasi/template wajah: kolom `employees.face_descriptor`, `employees.face_photo`,
+  `attendances.clock_in_face_score`, `attendances.clock_out_face_score`, setting `face_match_threshold`,
+  route enrollment wajah (`/employees/{id}/face*`), menu/ikon terkait, `public/js/face.js`, dan
+  `app/View/Employee/face.php` (migrasi `dropColumn` + hapus setting idempotent di `migrateSchema()`).
+- Opsi unggah foto manual (`capture="user"`) dan isian koordinat manual; tidak ada fallback tanpa HTTPS/localhost.
+- Field wajah/skor wajah dari respons API (`has_face_template`, `face_photo`, `clock_in_face_score`,
+  `clock_out_face_score`).
+
+### Changed
+- UI halaman Absensi disederhanakan: kartu preview kamera dengan tombol Clock In/Out, bingkai panduan,
+  tombol aktifkan ulang kamera, tanpa card lokasi terpisah; riwayat/profil/karyawan/pengaturan dibersihkan
+  dari data wajah.
+- Dokumentasi (`README.md`, `PANDUAN-DEPLOY-HOSTING.md`, `AGENTS.md`, `docs/logika-bisnis.puml`, `composer.json`)
+  diperbarui.
+
 ## [1.2.2] - 2026-12-26
 
 ### Changed

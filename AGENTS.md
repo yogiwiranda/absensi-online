@@ -149,22 +149,24 @@ Tabel: `users` (`email` UNIQUE VARCHAR 254, role `superadmin/admin/user`, `is_ac
 
 ## Work State
 
-**Rilis v1.2.2 selesai (2026-12-26).** Fitur issue #9 terimplementasi & teruji:
-flash notification server (`initFlash`) kini tampil sebagai modal alert di tengah layar ala Bootstrap
-(overlay gelap, kartu putih, ikon status berwarna, animasi fade + zoom, auto-close 4 detik atau tutup lewat
-tombol Tutup/Esc/klik luar); `window.absToast` untuk error kamera/GPS tetap toast kecil dengan posisi safe-area;
-tanpa library/CDN baru.
-Verifikasi: `node --check public/js/app.js` lolos; **PHPUnit lulus 161 test, 849 assertion**;
-smoke web (login, wrapper flash, logika modal JS, aturan CSS modal + `.toast` safe-area) lulus dan server smoke dihentikan.
-Workflow GitHub: issue #9 → branch `feat/flash-modal-bootstrap` → PR #10 → merge squash `7bfcfb4`
-di `main` → branch lokal/remote dihapus → bump `APP_VERSION` 1.2.2 + CHANGELOG + tag/release `v1.2.2`.
-**Build deploy terverifikasi:** `php scripts/build-deploy.php` → `Desktop/absensi-online-v1.2.2-deploy.zip`
-(1374 file, 6.570.991 byte, 0 BOM tersisa, semua self-verify lulus).
+**Rilis v1.3.0 selesai (2026-12-28).** Fitur issue #11 terimplementasi & teruji:
+absensi web cukup foto kamera + GPS otomatis (verifikasi/template/threshold wajah, upload foto manual,
+koordinat manual, route enrollment, `face.js`, dan data wajah terkait dihapus); API v1 clock-in/out
+menerima `lat`/`lng` wajib + `photo` opsional (`descriptor` diabaikan); UI absensi disederhanakan.
+Verifikasi: `php -l` 0 error; `node --check public/js/app.js` + inline script lolos; Tailwind rebuild;
+**PHPUnit lulus 161 test, 851 assertion**; `npx @redocly/cli lint` 0 error/0 warning (spec 1.2.0);
+smoke web + API (login, form kamera, foto wajib ditolak tanpa foto, clock-in/out web & API tanpa foto,
+404 route/aset wajah, halaman terkait bersih) lulus; kolom wajah + setting terhapus di DB prod & test.
+Workflow GitHub: issue #11 → branch `feat/absensi-foto-gps-saja` → PR #12 → merge squash `1c16a95`
+di `main` → branch lokal/remote dihapus → bump `APP_VERSION` 1.3.0 + CHANGELOG + tag/release `v1.3.0`.
+**Build deploy terverifikasi:** `php scripts/build-deploy.php` → `Desktop/absensi-online-v1.3.0-deploy.zip`
+(1372 file, 6.564.222 byte, 0 BOM tersisa, semua self-verify lulus).
 
 ## Next Move (opsional / menunggu keputusan user):
 
-- Operasional hosting mengikuti `PANDUAN-DEPLOY-HOSTING.md` (ekstrak zip v1.2.2 ke `htdocs`, isi `.env`,
-  buka domain — boot menjalankan migrasi + seed + backfill karyawan otomatis; login `admin@local.com`/`admin123`,
-  ganti password, atur koordinat/radius/jam masuk, aktifkan HTTPS untuk kamera/GPS).
+- Operasional hosting mengikuti `PANDUAN-DEPLOY-HOSTING.md` (ekstrak zip v1.3.0 ke `htdocs`, isi `.env`,
+  buka domain — boot menjalankan migrasi + seed + backfill karyawan otomatis termasuk drop kolom wajah;
+  login `admin@local.com`/`admin123`, ganti password, atur koordinat/radius/jam masuk, aktifkan HTTPS
+  untuk kamera/GPS).
 - Fitur lanjutan opsional: ekspor rekap Excel (PhpSpreadsheet sudah terpasang), dark mode, atau penyesuaian
   kebijakan cuti berbayar bila dibutuhkan.
