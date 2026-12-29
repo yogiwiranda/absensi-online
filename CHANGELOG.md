@@ -4,6 +4,24 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.6.0] - 2026-12-29
+
+### Added
+- Logo perusahaan pada halaman login/register dan sidebar (drawer) menggantikan ikon kamera bawaan;
+  bila logo belum diunggah, tampilan tetap memakai ikon kamera default seperti sebelumnya (ikon menu
+  Absensi dan bottom navigation tidak berubah).
+- Seksi **Logo Perusahaan** di halaman `/permissions` (permission `permissions.manage`): unggah logo
+  JPG/PNG/WEBP (maks 1 MB, maks 25 MP), pratinjau logo aktif, dan hapus logo untuk kembali ke default.
+  Logo di-resize proporsional maks 256 px (tanpa upscale) lalu dikonversi ke WebP kualitas 80 (alpha
+  dipertahankan) dan disimpan sebagai `public/uploads/branding/company-logo.webp` dengan setting
+  `company_logo` di `app_settings`.
+- Favicon browser mengikuti logo perusahaan via route publik `GET /favicon` (menyajikan WebP logo, atau
+  default `public/favicon.svg` ikon kamera bila belum ada logo) dan link `<link rel="icon">` pada
+  halaman aplikasi, halaman login, halaman error, serta dokumentasi API statis (`/docs/`).
+- Logo perusahaan tidak pernah masuk arsip Backblaze B2 karena arsip hanya memproses foto absensi
+  (`attendances`, path `attendance/*`); logo tetap ikut backup ZIP database+uploads agar restore
+  mempertahankan branding.
+
 ## [1.5.1] - 2026-12-28
 
 ### Changed
