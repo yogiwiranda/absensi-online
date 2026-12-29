@@ -33,6 +33,15 @@ declare(strict_types=1);
             <?php endforeach; ?>
         </select>
     </div>
+    <div>
+        <label class="label" for="shift">Shift</label>
+        <select class="input" id="shift" name="shift">
+            <option value="">Semua Shift</option>
+            <?php foreach (($shiftOptions ?? []) as $key => $opt): ?>
+                <option value="<?= e($key) ?>"<?= ($filters["shift"] ?? "") === $key ? " selected" : "" ?>><?= e($opt["label"]) ?> (<?= e($opt["start"]) ?> - <?= $opt["is_wfa"] ? "bebas" : e($opt["end"]) ?>)</option>
+            <?php endforeach; ?>
+        </select>
+    </div>
     <button type="submit" class="btn btn-primary btn-block">Terapkan Filter</button>
 </form>
 
@@ -48,6 +57,7 @@ declare(strict_types=1);
                         <?php if (!empty($isAdminView)): ?>
                             <p class="truncate text-xs text-slate-500"><?= e($record->employeeName ?? "-") ?><?= $record->employeeNip ? " · " . e($record->employeeNip) : "" ?></p>
                         <?php endif; ?>
+                        <div class="mt-1"><?= shiftBadge($record->shift) ?></div>
                     </div>
                     <?= statusBadge($record->status) ?>
                 </div>

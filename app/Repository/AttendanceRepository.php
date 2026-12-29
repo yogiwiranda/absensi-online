@@ -35,6 +35,30 @@ class AttendanceRepository
         return $row === false ? null : Attendance::fromRow($row);
     }
 
+    public function findOpenForEmployee(int $employeeId, string $sinceDateTime): ?Attendance
+    {
+        $stmt = $this->pdo->prepare(
+            self::SELECT . " WHERE a.employee_id = ? AND a.clock_in_at IS NOT NULL AND a.clock_out_at IS NULL
+                AND a.clock_in_at >= ? ORDER BY a.clock_in_at DESC, a.id DESC LIMIT 1"
+        );
+        $stmt->execute([$employeeId, $sinceDateTime]);
+        $row = $stmt->fetch();
+
+        return $row === false ? null : Attendance::fromRow($row);
+    }
+
+    public function findLatestSince(int $employeeId, string $sinceDateTime): ?Attendance
+    {
+        $stmt = $this->pdo->prepare(
+            self::SELECT . " WHERE a.employee_id = ? AND a.clock_in_at IS NOT NULL AND a.clock_in_at >= ?
+                ORDER BY a.clock_in_at DESC, a.id DESC LIMIT 1"
+        );
+        $stmt->execute([$employeeId, $sinceDateTime]);
+        $row = $stmt->fetch();
+
+        return $row === false ? null : Attendance::fromRow($row);
+    }
+
     /** @return Attendance[] */
     public function findByEmployeeRange(int $employeeId, string $from, string $to): array
     {
@@ -82,7 +106,7 @@ class AttendanceRepository
     }
 
     /** @return Attendance[] */
-    public function findAll(?int $employeeId = null, ?string $from = null, ?string $to = null, ?string $status = null, ?int $limit = null): array
+    public function findAll(?int $employeeId = null, ?string $from = null, ?string $to = null, ?string $status = null, ?int $limit = null, ?string $shift = null): array
     {
         $sql = self::SELECT . " WHERE 1=1";
         $params = [];
@@ -103,6 +127,10 @@ class AttendanceRepository
             $sql .= " AND a.status = ?";
             $params[] = $status;
         }
+        if ($shift !== null && $shift !== "") {
+            $sql .= " AND a.shift = ?";
+            $params[] = $shift;
+        }
         $sql .= " ORDER BY a.attendance_date DESC, a.clock_in_at DESC, a.id DESC";
         if ($limit !== null) {
             $sql .= " LIMIT " . (int) $limit;
@@ -118,13 +146,14 @@ class AttendanceRepository
     public function create(array $data): Attendance
     {
         $stmt = $this->pdo->prepare(
-            "INSERT INTO attendances (employee_id, attendance_date, clock_in_at, clock_in_lat, clock_in_lng,
+            "INSERT INTO attendances (employee_id, attendance_date, shift, clock_in_at, clock_in_lat, clock_in_lng,
                 clock_in_distance_m, clock_in_photo, status, notes)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
         $stmt->execute([
             $data["employee_id"],
             $data["attendance_date"],
+            $data["shift"] ?? "non_shift",
             $data["clock_in_at"] ?? null,
             $data["clock_in_lat"] ?? null,
             $data["clock_in_lng"] ?? null,
@@ -142,7 +171,7 @@ class AttendanceRepository
     {
         $stmt = $this->pdo->prepare(
             "UPDATE attendances SET clock_out_at = ?, clock_out_lat = ?, clock_out_lng = ?,
-                clock_out_distance_m = ?, clock_out_photo = ?
+                clock_out_distance_m = ?, clock_out_photo = ?, notes = ?
              WHERE id = ?"
         );
         $stmt->execute([
@@ -151,6 +180,7 @@ class AttendanceRepository
             $data["clock_out_lng"] ?? null,
             $data["clock_out_distance_m"] ?? null,
             $data["clock_out_photo"] ?? null,
+            $data["notes"] ?? null,
             $id,
         ]);
     }

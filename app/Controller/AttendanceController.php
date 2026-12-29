@@ -40,13 +40,15 @@ class AttendanceController
             "pageTitle" => "Absensi Hari Ini",
             "user" => $user,
             "employee" => $employee,
-            "today" => $service->today($employee->id),
+            "today" => $service->current($employee->id),
             "todayDate" => $service->todayWib(),
+            "shiftOptions" => $service->shiftOptions(),
             "settings" => [
                 "office_lat" => $settings->officeLatitude(),
                 "office_lng" => $settings->officeLongitude(),
                 "radius_m" => $settings->attendanceRadiusM(),
                 "work_start" => $settings->workStartTime(),
+                "work_end" => $settings->workEndTime(),
                 "late_tolerance" => $settings->lateToleranceMin(),
             ],
         ]);
@@ -76,7 +78,10 @@ class AttendanceController
         $from = trim((string) ($_GET["from"] ?? ""));
         $to = trim((string) ($_GET["to"] ?? ""));
         $status = trim((string) ($_GET["status"] ?? ""));
+        $shift = trim((string) ($_GET["shift"] ?? ""));
         $employeeFilter = trim((string) ($_GET["employee_id"] ?? ""));
+        $shiftOptions = $attendanceService->shiftOptions();
+        $validShift = isset($shiftOptions[$shift]) ? $shift : "";
 
         if ($isAdminView) {
             $employeeId = $employeeFilter !== "" && ctype_digit($employeeFilter) ? (int) $employeeFilter : null;
@@ -84,7 +89,9 @@ class AttendanceController
                 $employeeId,
                 $from !== "" ? $from : null,
                 $to !== "" ? $to : null,
-                $status !== "" ? $status : null
+                $status !== "" ? $status : null,
+                null,
+                $validShift !== "" ? $validShift : null
             );
             $employees = $employeeService->findAll();
         } else {
@@ -94,6 +101,9 @@ class AttendanceController
             if ($status !== "") {
                 $records = array_values(array_filter($records, static fn ($r) => $r->status === $status));
             }
+            if ($validShift !== "") {
+                $records = array_values(array_filter($records, static fn ($r) => $r->shift === $validShift));
+            }
             $employees = [];
         }
 
@@ -102,11 +112,13 @@ class AttendanceController
             "user" => $user,
             "records" => $records,
             "employees" => $employees,
+            "shiftOptions" => $shiftOptions,
             "isAdminView" => $isAdminView,
             "filters" => [
                 "from" => $from,
                 "to" => $to,
                 "status" => $status,
+                "shift" => $validShift,
                 "employee_id" => $employeeFilter,
             ],
         ]);
@@ -214,22 +226,43 @@ class AttendanceController
         try {
             $service = new AttendanceService($pdo);
             $photoData = $_POST["photo_data"] ?? null;
-            $params = [
-                $employee->id,
-                $_POST["lat"] ?? "",
-                $_POST["lng"] ?? "",
-                is_string($photoData) ? $photoData : null,
-            ];
+            $photo = is_string($photoData) ? $photoData : null;
 
             if ($isClockIn) {
-                $attendance = $service->clockIn(...$params);
+                $shift = trim((string) ($_POST["shift"] ?? ""));
+                if ($shift === "") {
+                    throw new ValidationException("Pilih shift terlebih dahulu");
+                }
+                $attendance = $service->clockIn(
+                    $employee->id,
+                    $_POST["lat"] ?? "",
+                    $_POST["lng"] ?? "",
+                    $photo,
+                    null,
+                    true,
+                    $shift
+                );
                 Flasher::flash(
-                    "Clock in berhasil pukul " . formatTime($attendance->clockInAt) . " (" . strtoupper($attendance->status) . ").",
+                    "Clock in berhasil pukul " . formatTime($attendance->clockInAt)
+                        . " (" . strtoupper($attendance->status) . " · " . \Programmerkeren\AbsensiOnline\Domain\Attendance::shiftLabel($attendance->shift) . ").",
                     "success"
                 );
             } else {
-                $attendance = $service->clockOut(...$params);
-                Flasher::flash("Clock out berhasil pukul " . formatTime($attendance->clockOutAt) . ".", "success");
+                $reason = trim((string) ($_POST["early_out_reason"] ?? ""));
+                $attendance = $service->clockOut(
+                    $employee->id,
+                    $_POST["lat"] ?? "",
+                    $_POST["lng"] ?? "",
+                    $photo,
+                    null,
+                    true,
+                    $reason !== "" ? $reason : null
+                );
+                $message = "Clock out berhasil pukul " . formatTime($attendance->clockOutAt) . ".";
+                if ($attendance->notes !== null && str_contains($attendance->notes, "Pulang cepat")) {
+                    $message .= " Alasan pulang cepat tercatat.";
+                }
+                Flasher::flash($message, "success");
             }
         } catch (ValidationException $exception) {
             Flasher::flash($exception->getMessage(), "danger");

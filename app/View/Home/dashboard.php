@@ -48,10 +48,13 @@ if (!empty($canViewReports)) {
     <div class="flex items-center justify-between">
         <div>
             <h3 class="card-title">Absensi Hari Ini</h3>
-            <p class="card-sub"><?= e(formatDate($todayDate)) ?></p>
+            <p class="card-sub"><?= e(formatDate($today !== null ? $today->attendanceDate : $todayDate)) ?></p>
         </div>
         <?php if ($today !== null): ?>
-            <?= statusBadge($today->status) ?>
+            <div class="flex flex-col items-end gap-1">
+                <?= statusBadge($today->status) ?>
+                <?= shiftBadge($today->shift) ?>
+            </div>
         <?php else: ?>
             <span class="badge badge-gray">Belum Absen</span>
         <?php endif; ?>
@@ -112,7 +115,10 @@ if (!empty($canViewReports)) {
                     <p class="text-sm font-semibold text-slate-800"><?= e(formatDate($item->attendanceDate)) ?></p>
                     <p class="text-xs text-slate-500">In <?= e(formatTime($item->clockInAt)) ?> · Out <?= e(formatTime($item->clockOutAt)) ?></p>
                 </div>
-                <?= statusBadge($item->status) ?>
+                <div class="flex flex-col items-end gap-1">
+                    <?= statusBadge($item->status) ?>
+                    <?= shiftBadge($item->shift) ?>
+                </div>
             </div>
         <?php endforeach; ?>
     </div>

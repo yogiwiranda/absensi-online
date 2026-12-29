@@ -35,12 +35,15 @@ Absensi Online dirancang untuk karyawan yang bekerja di lapangan maupun kantor. 
 
 ### 2. Absensi Karyawan (Inti)
 - **Satu langkah**: cukup tekan **Clock In / Clock Out**; halaman menyiapkan kamera otomatis, mengambil foto dan koordinat GPS saat tombol ditekan (tanpa langkah verifikasi terpisah).
-- **Clock in** dan **clock out** satu kali per tanggal per karyawan.
-- **Foto & lokasi GPS**: kamera (`getUserMedia`) mengambil foto sebagai bukti absensi (canvas maks 1280 px); koordinat dari `navigator.geolocation`, server menghitung jarak (haversine) ke lokasi kantor dan menolak bila di luar radius. Absensi web wajib menyertakan foto dari kamera; API menerima foto opsional. Tidak ada fallback upload foto atau isian koordinat manual — validasi akhir selalu di server.
+- **Pilih shift**: karyawan memilih shift saat clock in (`Non Shift`, `Shift 1` 06:00–15:00, `Shift 2` 14:00–23:00, `Shift 3` 22:00–07:00 lintas hari, atau `WFA` / Work From Anywhere). Shift tersimpan pada absensi dan terkunci saat clock out. Shift 3 yang dimulai dini hari (< 12:00) dicatat pada tanggal mulai shift sebelumnya; clock out Shift 3 dapat dilakukan keesokan hari.
+- **WFA**: jam masuk mengikuti pengaturan Non Shift, tetapi radius kantor tidak membatasi (foto & GPS tetap wajib diambil dan jarak tetap dicatat); jam pulang bebas.
+- **Pulang cepat**: untuk selain WFA, clock out sebelum jam selesai shift wajib mengisi alasan (maks. 180 karakter) yang dicatat di `notes` sebagai `Pulang cepat (HH:MM): alasan`; status `hadir`/`terlambat` tidak berubah.
+- **Clock in** dan **clock out** satu kali per shift/tanggal per karyawan.
+- **Foto & lokasi GPS**: kamera (`getUserMedia`) mengambil foto sebagai bukti absensi (canvas maks 1280 px); koordinat dari `navigator.geolocation`, server menghitung jarak (haversine) ke lokasi kantor dan menolak bila di luar radius (kecuali WFA). Absensi web wajib menyertakan foto dari kamera; API menerima foto opsional. Tidak ada fallback upload foto atau isian koordinat manual — validasi akhir selalu di server.
 - **Kompresi WebP**: foto absensi baru disimpan server sebagai WebP (maks 1280 px, kualitas 80; fallback JPEG bila ekstensi WebP tidak tersedia) sehingga hemat penyimpanan; foto lama tetap format aslinya.
 - **Arsip cloud opsional**: foto lebih tua dari masa arsip (default 90 hari) dapat diunggah otomatis ke Backblaze B2 (bucket private, kredensial di `.env`), lalu file lokal dihapus setelah upload terverifikasi. Foto arsip tetap bisa dibuka lewat route terproteksi (`/attendances/{id}/photo/{in|out}`) yang mengarah ke URL unduh B2 bertoken singkat.
-- Status otomatis: `hadir` atau `terlambat` berdasarkan jam masuk + toleransi.
-- Riwayat absensi: admin melihat semua, karyawan melihat riwayat sendiri.
+- Status otomatis: `hadir` atau `terlambat` berdasarkan jam mulai shift + toleransi (Non Shift/WFA memakai pengaturan jam masuk, Shift 1–3 memakai jadwal tetap).
+- Riwayat absensi: admin melihat semua, karyawan melihat riwayat sendiri; tersedia filter shift dan badge shift.
 
 ### 3. Data Master & Akun
 - **Divisi**: CRUD master divisi (aktif/nonaktif). Divisi nonaktif tidak dapat dipilih untuk penugasan baru, tetapi karyawan yang sudah berada di divisi tersebut tetap dapat disimpan. Divisi yang masih dipakai karyawan tidak dapat dihapus.
@@ -73,7 +76,7 @@ Tiga peran tersedia: **superadmin**, **admin**, **user**. Hak akses diatur per p
 
 ### 7. Pendukung
 - Autentikasi dengan rate limiting percobaan login, CSRF protection, sesi aman.
-- Setting absensi (koordinat kantor, radius, jam masuk, toleransi keterlambatan, tarif lembur).
+- Setting absensi (koordinat kantor, radius, jam masuk & jam pulang Non Shift/WFA, toleransi keterlambatan, tarif lembur).
 - Backup & restore (dump SQL + uploads), backup otomatis harian dengan retensi.
 - Arsip foto absensi ke Backblaze B2: aktif/nonaktif + masa arsip + Tes Koneksi B2 + Jalankan Sekarang di menu **Backup**; proses otomatis harian lazy tanpa cron.
 - REST API v1 dengan API client key + dokumentasi Swagger UI (OpenAPI 3.1); tautan **API Docs** di ikon topbar dan dashboard hanya tampil untuk **superadmin**, sedangkan URL `/docs/` tetap tersedia langsung.
@@ -162,23 +165,24 @@ composer test
 - `config/app.php` — konstanta aplikasi: `APP_NAME`, `APP_SHORT`, `APP_VERSION`, cookie `ABS-SESSION`, `ABS-FLASH`, `ABS-CSRF`, durasi sesi, path upload & backup.
 - `config/database.php` — koneksi PDO dari `$_ENV` (`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_NAME_TEST`).
 - `config/b2.php` — kredensial Backblaze B2 dari `.env` (`B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_BUCKET_NAME`, `B2_BUCKET_ID`; opsional `B2_AUTH_BASE_URL` untuk mock server). Kredensial tidak disimpan di database/backup.
-- Setting runtime di `app_settings`: koordinat kantor, radius absensi (default 100 m), jam masuk (default 08:00), toleransi keterlambatan (default 15 menit), tarif lembur per jam, izin registrasi publik (dikelola superadmin di `/permissions`), serta arsip foto (`photo_archive_enabled` default nonaktif, `photo_archive_days` default 90, `photo_archive_last_run` — dikelola di menu **Backup**).
+- Setting runtime di `app_settings`: koordinat kantor, radius absensi (default 100 m), jam masuk Non Shift/WFA (default 08:00), jam pulang Non Shift/WFA (default 17:00), toleransi keterlambatan (default 15 menit), tarif lembur per jam, izin registrasi publik (dikelola superadmin di `/permissions`), serta arsip foto (`photo_archive_enabled` default nonaktif, `photo_archive_days` default 90, `photo_archive_last_run` — dikelola di menu **Backup**).
 
 ## Aturan Bisnis Ringkas
 
-1. **Absensi per tanggal**: satu baris per karyawan per tanggal; clock out hanya setelah clock in.
-2. **Foto kamera & GPS wajib lolos di server**: foto kamera valid (wajib di web, opsional di API) dan jarak lokasi ≤ radius kantor.
-3. **Keterlambatan**: clock in setelah jam masuk + toleransi → status `terlambat`, selain itu `hadir`.
-4. **Upah efektif**: baris perorangan aktif > baris global aktif pada tanggal tersebut.
-5. **Karyawan & divisi**: NIP dan divisi wajib; NIP unik maks. 30 karakter. Divisi nonaktif tidak dapat dipakai untuk penugasan baru. Registrasi publik dan tambah pengguna admin membuat akun + karyawan secara atomik; aktivasi akun menyinkronkan status karyawan.
-6. **Hanya karyawan Harian** yang dihitung gaji harian dan mendapat slip; karyawan Tetap/Kontrak tetap bisa absensi dan mengajukan cuti/lembur.
-7. **Hari berbayar default**: `hadir` dan `terlambat`. `cuti/izin/sakit` dan `alpha` tidak berbayar (default).
-8. **Lembur**: hanya pengajuan berstatus `approved` yang dihitung.
-9. **Snapshot**: slip gaji menyimpan salinan nama, kode, kategori, dan nominal saat generate sehingga perubahan master tidak mengubah slip lama.
-10. **Persetujuan**: pengajuan cuti/izin/sakit & lembur disetujui admin/superadmin; tidak boleh menyetujui pengajuan sendiri.
-11. **Akses slip**: role `user` yang tertaut ke data karyawan hanya bisa melihat slip miliknya sendiri dan hanya bila periode penggajian sudah berstatus `final` (draft → 403); admin/pengelola payroll tetap melihat semua status.
-12. **Dokumentasi API**: tautan API Docs hanya untuk superadmin; URL `/docs/` tetap dapat diakses langsung.
-13. **Foto WebP & arsip B2**: foto absensi baru disimpan sebagai WebP (maks 1280 px); bila arsip B2 aktif, foto lebih tua dari masa arsip diunggah ke B2, ditandai `clock_in_cloud_at`/`clock_out_cloud_at`, lalu file lokal dihapus hanya setelah upload terverifikasi. File lokal yang gagal diunggah tetap utuh. Akses foto wajib login (pemilik atau pengelola absensi).
+1. **Absensi per tanggal mulai shift**: satu baris per karyawan per tanggal; clock out hanya setelah clock in. Shift 3 lintas hari dicatat pada tanggal mulai shift.
+2. **Foto kamera & GPS wajib lolos di server**: foto kamera valid (wajib di web, opsional di API) dan jarak lokasi ≤ radius kantor bagi Non Shift/Shift 1–3; WFA bebas radius tetapi koordinat & jarak tetap dicatat.
+3. **Keterlambatan**: clock in setelah jam mulai shift + toleransi → status `terlambat`, selain itu `hadir`.
+4. **Pulang cepat**: clock out sebelum jam selesai shift (selain WFA) wajib alasan (maks. 180 karakter) yang dicatat di `notes`; status absensi tidak berubah.
+5. **Upah efektif**: baris perorangan aktif > baris global aktif pada tanggal tersebut.
+6. **Karyawan & divisi**: NIP dan divisi wajib; NIP unik maks. 30 karakter. Divisi nonaktif tidak dapat dipakai untuk penugasan baru. Registrasi publik dan tambah pengguna admin membuat akun + karyawan secara atomik; aktivasi akun menyinkronkan status karyawan.
+7. **Hanya karyawan Harian** yang dihitung gaji harian dan mendapat slip; karyawan Tetap/Kontrak tetap bisa absensi dan mengajukan cuti/lembur.
+8. **Hari berbayar default**: `hadir` dan `terlambat`. `cuti/izin/sakit` dan `alpha` tidak berbayar (default).
+9. **Lembur**: hanya pengajuan berstatus `approved` yang dihitung.
+10. **Snapshot**: slip gaji menyimpan salinan nama, kode, kategori, dan nominal saat generate sehingga perubahan master tidak mengubah slip lama.
+11. **Persetujuan**: pengajuan cuti/izin/sakit & lembur disetujui admin/superadmin; tidak boleh menyetujui pengajuan sendiri.
+12. **Akses slip**: role `user` yang tertaut ke data karyawan hanya bisa melihat slip miliknya sendiri dan hanya bila periode penggajian sudah berstatus `final` (draft → 403); admin/pengelola payroll tetap melihat semua status.
+13. **Dokumentasi API**: tautan API Docs hanya untuk superadmin; URL `/docs/` tetap dapat diakses langsung.
+14. **Foto WebP & arsip B2**: foto absensi baru disimpan sebagai WebP (maks 1280 px); bila arsip B2 aktif, foto lebih tua dari masa arsip diunggah ke B2, ditandai `clock_in_cloud_at`/`clock_out_cloud_at`, lalu file lokal dihapus hanya setelah upload terverifikasi. File lokal yang gagal diunggah tetap utuh. Akses foto wajib login (pemilik atau pengelola absensi).
 
 Lihat diagram lengkap di `docs/logika-bisnis.puml`.
 

@@ -162,6 +162,7 @@ abstract class ApiController
             "employee_id" => $attendance->employeeId,
             "employee_name" => $attendance->employeeName,
             "attendance_date" => $attendance->attendanceDate,
+            "shift" => $attendance->shift,
             "clock_in_at" => $attendance->clockInAt,
             "clock_out_at" => $attendance->clockOutAt,
             "clock_in_lat" => $attendance->clockInLat,

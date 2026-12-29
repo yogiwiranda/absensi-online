@@ -16,6 +16,7 @@ class SettingService
         "office_longitude" => "106.8456",
         "attendance_radius_m" => "100",
         "work_start_time" => "08:00",
+        "work_end_time" => "17:00",
         "late_tolerance_min" => "15",
         "overtime_rate_per_hour" => "0",
         "company_logo" => "",
@@ -77,6 +78,13 @@ class SettingService
         $value = $this->get("work_start_time", self::DEFAULTS["work_start_time"]) ?? self::DEFAULTS["work_start_time"];
 
         return preg_match('/^\d{2}:\d{2}$/', $value) ? $value : self::DEFAULTS["work_start_time"];
+    }
+
+    public function workEndTime(): string
+    {
+        $value = $this->get("work_end_time", self::DEFAULTS["work_end_time"]) ?? self::DEFAULTS["work_end_time"];
+
+        return preg_match('/^\d{2}:\d{2}$/', $value) ? $value : self::DEFAULTS["work_end_time"];
     }
 
     public function lateToleranceMin(): int

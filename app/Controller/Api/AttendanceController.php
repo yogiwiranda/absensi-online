@@ -76,7 +76,14 @@ class AttendanceController extends ApiController
                 false,
             ];
 
-            $attendance = $isClockIn ? $service->clockIn(...$params) : $service->clockOut(...$params);
+            if ($isClockIn) {
+                $shiftInput = $input["shift"] ?? "non_shift";
+                $shift = is_string($shiftInput) && trim($shiftInput) !== "" ? trim($shiftInput) : "non_shift";
+                $attendance = $service->clockIn(...[...$params, $shift]);
+            } else {
+                $reason = $input["early_out_reason"] ?? null;
+                $attendance = $service->clockOut(...[...$params, is_string($reason) ? $reason : null]);
+            }
             $this->success(
                 $this->attendance($attendance),
                 201,

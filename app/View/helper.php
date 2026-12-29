@@ -76,6 +76,16 @@ if (!function_exists("statusBadge")) {
     }
 }
 
+if (!function_exists("shiftBadge")) {
+    function shiftBadge(string $shift): string
+    {
+        $label = \Programmerkeren\AbsensiOnline\Domain\Attendance::shiftLabel($shift);
+        $class = $shift === "wfa" ? "badge-green" : "badge-blue";
+
+        return '<span class="badge ' . $class . '">' . e($label) . "</span>";
+    }
+}
+
 if (!function_exists("absCompanyLogoUrl")) {
     function absCompanyLogoUrl(): ?string
     {

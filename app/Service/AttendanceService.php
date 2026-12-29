@@ -17,6 +17,19 @@ use Programmerkeren\AbsensiOnline\Repository\EmployeeRepository;
 class AttendanceService
 {
     private const EARTH_RADIUS_M = 6371000.0;
+    private const OPEN_LOOKBACK_HOURS = 36;
+
+    public const SHIFT_NON = "non_shift";
+    public const SHIFT_1 = "shift_1";
+    public const SHIFT_2 = "shift_2";
+    public const SHIFT_3 = "shift_3";
+    public const SHIFT_WFA = "wfa";
+
+    private const FIXED_SHIFTS = [
+        self::SHIFT_1 => ["label" => "Shift 1", "start" => "06:00", "end" => "15:00"],
+        self::SHIFT_2 => ["label" => "Shift 2", "start" => "14:00", "end" => "23:00"],
+        self::SHIFT_3 => ["label" => "Shift 3", "start" => "22:00", "end" => "07:00"],
+    ];
 
     private AttendanceRepository $repository;
     private EmployeeRepository $employees;
@@ -36,24 +49,31 @@ class AttendanceService
         mixed $lng,
         ?string $photoData = null,
         ?string $now = null,
-        bool $requirePhoto = true
+        bool $requirePhoto = true,
+        string $shift = self::SHIFT_NON
     ): Attendance {
         $this->requireActiveEmployee($employeeId);
-        [$date, $dateTime] = $this->resolveNow($now);
+        $shift = trim($shift);
+        if (!$this->isValidShift($shift)) {
+            throw new ValidationException("Shift tidak valid");
+        }
+        [, $dateTime] = $this->resolveNow($now);
+        $attendanceDate = $this->resolveAttendanceDate($dateTime, $shift);
 
-        if ($this->repository->findByEmployeeDate($employeeId, $date) !== null) {
+        if ($this->repository->findByEmployeeDate($employeeId, $attendanceDate) !== null) {
             throw new ValidationException("Anda sudah melakukan clock in hari ini");
         }
 
-        [$latitude, $longitude, $distance] = $this->verifyLocation($lat, $lng);
+        [$latitude, $longitude, $distance] = $this->verifyLocation($lat, $lng, !$this->isWfa($shift));
         $photo = $this->storePhoto($photoData, $requirePhoto);
 
-        $status = $this->isLate($dateTime) ? "terlambat" : "hadir";
+        $status = $this->isLateForShift($attendanceDate, $dateTime, $shift) ? "terlambat" : "hadir";
 
         try {
             return $this->repository->create([
                 "employee_id" => $employeeId,
-                "attendance_date" => $date,
+                "attendance_date" => $attendanceDate,
+                "shift" => $shift,
                 "clock_in_at" => $dateTime,
                 "clock_in_lat" => round($latitude, 7),
                 "clock_in_lng" => round($longitude, 7),
@@ -76,20 +96,50 @@ class AttendanceService
         mixed $lng,
         ?string $photoData = null,
         ?string $now = null,
-        bool $requirePhoto = true
+        bool $requirePhoto = true,
+        ?string $earlyOutReason = null
     ): Attendance {
         $this->requireActiveEmployee($employeeId);
-        [$date, $dateTime] = $this->resolveNow($now);
+        [, $dateTime] = $this->resolveNow($now);
 
-        $attendance = $this->repository->findByEmployeeDate($employeeId, $date);
-        if ($attendance === null || $attendance->clockInAt === null) {
+        $cutoff = $this->openLookbackCutoff($dateTime);
+        $attendance = $this->repository->findOpenForEmployee($employeeId, $cutoff);
+        if ($attendance === null) {
+            $recent = $this->repository->findLatestSince($employeeId, $cutoff);
+            if ($recent !== null && $recent->clockOutAt !== null) {
+                throw new ValidationException("Anda sudah melakukan clock out hari ini");
+            }
             throw new ValidationException("Anda belum melakukan clock in hari ini");
         }
         if ($attendance->clockOutAt !== null) {
             throw new ValidationException("Anda sudah melakukan clock out hari ini");
         }
+        if ($attendance->clockInAt !== null && $dateTime < $attendance->clockInAt) {
+            throw new ValidationException("Waktu clock out tidak boleh sebelum clock in");
+        }
 
-        [$latitude, $longitude, $distance] = $this->verifyLocation($lat, $lng);
+        $shift = $this->normalizeShift($attendance->shift);
+        [$latitude, $longitude, $distance] = $this->verifyLocation($lat, $lng, !$this->isWfa($shift));
+
+        $notes = $attendance->notes;
+        if (!$this->isWfa($shift) && $this->isEarlyOut($attendance->attendanceDate, $dateTime, $shift)) {
+            $reason = trim((string) $earlyOutReason);
+            if ($reason === "") {
+                $end = $this->shiftSchedule($shift)["end"];
+                throw new ValidationException(
+                    "Anda pulang sebelum jam selesai shift (" . $end . "). Isi alasan pulang cepat untuk melanjutkan."
+                );
+            }
+            if (strlen($reason) > 180) {
+                throw new ValidationException("Alasan pulang cepat maksimal 180 karakter");
+            }
+            $earlyNote = "Pulang cepat (" . substr($dateTime, 11, 5) . "): " . $reason;
+            $notes = $notes !== null && trim($notes) !== "" ? $notes . " | " . $earlyNote : $earlyNote;
+            if (strlen($notes) > 255) {
+                $notes = substr($notes, 0, 255);
+            }
+        }
+
         $photo = $this->storePhoto($photoData, $requirePhoto);
 
         try {
@@ -99,6 +149,7 @@ class AttendanceService
                 "clock_out_lng" => round($longitude, 7),
                 "clock_out_distance_m" => $distance,
                 "clock_out_photo" => $photo,
+                "notes" => $notes,
             ]);
         } catch (\Throwable $exception) {
             if ($photo !== null) {
@@ -108,6 +159,51 @@ class AttendanceService
         }
 
         return $this->repository->findById($attendance->id);
+    }
+
+    public function current(int $employeeId, ?string $now = null): ?Attendance
+    {
+        [$date, $dateTime] = $this->resolveNow($now);
+        $open = $this->repository->findOpenForEmployee($employeeId, $this->openLookbackCutoff($dateTime));
+        if ($open !== null) {
+            return $open;
+        }
+
+        return $this->repository->findByEmployeeDate($employeeId, $date);
+    }
+
+    /**
+     * @return array<string,array{label:string,start:string,end:string,is_wfa:bool}>
+     */
+    public function shiftOptions(): array
+    {
+        $start = $this->settings->workStartTime();
+        $end = $this->settings->workEndTime();
+        $options = [
+            self::SHIFT_NON => ["label" => "Non Shift", "start" => $start, "end" => $end, "is_wfa" => false],
+        ];
+        foreach (self::FIXED_SHIFTS as $key => $definition) {
+            $options[$key] = [
+                "label" => $definition["label"],
+                "start" => $definition["start"],
+                "end" => $definition["end"],
+                "is_wfa" => false,
+            ];
+        }
+        $options[self::SHIFT_WFA] = ["label" => "WFA (Work From Anywhere)", "start" => $start, "end" => $end, "is_wfa" => true];
+
+        return $options;
+    }
+
+    /**
+     * @return array{label:string,start:string,end:string,is_wfa:bool}
+     */
+    public function shiftSchedule(string $shift): array
+    {
+        $shift = $this->normalizeShift($shift);
+        $options = $this->shiftOptions();
+
+        return $options[$shift];
     }
 
     public function today(int $employeeId, ?string $date = null): ?Attendance
@@ -126,15 +222,15 @@ class AttendanceService
     }
 
     /** @return Attendance[] */
-    public function adminList(?int $employeeId = null, ?string $from = null, ?string $to = null, ?string $status = null, ?int $limit = null): array
+    public function adminList(?int $employeeId = null, ?string $from = null, ?string $to = null, ?string $status = null, ?int $limit = null, ?string $shift = null): array
     {
-        return $this->repository->findAll($employeeId, $from, $to, $status, $limit);
+        return $this->repository->findAll($employeeId, $from, $to, $status, $limit, $shift);
     }
 
     /**
      * @return array{0: float, 1: float, 2: int}
      */
-    public function verifyLocation(mixed $lat, mixed $lng): array
+    public function verifyLocation(mixed $lat, mixed $lng, bool $enforceRadius = true): array
     {
         if (!is_numeric($lat) || !is_numeric($lng)) {
             throw new ValidationException("Koordinat lokasi tidak valid");
@@ -154,7 +250,7 @@ class AttendanceService
         );
         $radius = $this->settings->attendanceRadiusM();
 
-        if ($distance > $radius) {
+        if ($enforceRadius && $distance > $radius) {
             throw new ValidationException(
                 "Lokasi di luar radius kantor (" . (int) round($distance) . " m > " . $radius . " m)"
             );
@@ -225,17 +321,68 @@ class AttendanceService
         return [$moment->format("Y-m-d"), $moment->format("Y-m-d H:i:s")];
     }
 
-    private function isLate(string $dateTime): bool
+    private function isValidShift(string $shift): bool
     {
-        $start = $this->settings->workStartTime();
-        [$hour, $minute] = array_map("intval", explode(":", $start));
-        $thresholdSeconds = ($hour * 3600) + ($minute * 60) + ($this->settings->lateToleranceMin() * 60);
+        return $shift === self::SHIFT_NON || $shift === self::SHIFT_WFA || isset(self::FIXED_SHIFTS[$shift]);
+    }
 
-        $moment = new DateTimeImmutable($dateTime);
-        $clockSeconds = ((int) $moment->format("H") * 3600)
-            + ((int) $moment->format("i") * 60)
-            + (int) $moment->format("s");
+    private function normalizeShift(?string $shift): string
+    {
+        $shift = $shift === null ? "" : trim($shift);
+        return $this->isValidShift($shift) ? $shift : self::SHIFT_NON;
+    }
 
-        return $clockSeconds > $thresholdSeconds;
+    private function isWfa(string $shift): bool
+    {
+        return $shift === self::SHIFT_WFA;
+    }
+
+    private function resolveAttendanceDate(string $dateTime, string $shift): string
+    {
+        $zone = new DateTimeZone("Asia/Jakarta");
+        $moment = new DateTimeImmutable($dateTime, $zone);
+        if ($shift === self::SHIFT_3 && (int) $moment->format("G") < 12) {
+            return $moment->modify("-1 day")->format("Y-m-d");
+        }
+
+        return $moment->format("Y-m-d");
+    }
+
+    private function isLateForShift(string $attendanceDate, string $dateTime, string $shift): bool
+    {
+        $zone = new DateTimeZone("Asia/Jakarta");
+        $start = $this->shiftSchedule($shift)["start"];
+        $threshold = (new DateTimeImmutable($attendanceDate . " " . $start, $zone))
+            ->modify("+" . $this->settings->lateToleranceMin() . " minutes");
+        $moment = new DateTimeImmutable($dateTime, $zone);
+
+        return $moment > $threshold;
+    }
+
+    private function isEarlyOut(string $attendanceDate, string $clockOutAt, string $shift): bool
+    {
+        $moment = new DateTimeImmutable($clockOutAt, new DateTimeZone("Asia/Jakarta"));
+
+        return $moment < $this->shiftEndMoment($attendanceDate, $shift);
+    }
+
+    private function shiftEndMoment(string $attendanceDate, string $shift): DateTimeImmutable
+    {
+        $zone = new DateTimeZone("Asia/Jakarta");
+        $schedule = $this->shiftSchedule($shift);
+        $start = new DateTimeImmutable($attendanceDate . " " . $schedule["start"], $zone);
+        $end = new DateTimeImmutable($attendanceDate . " " . $schedule["end"], $zone);
+        if ($end <= $start) {
+            $end = $end->modify("+1 day");
+        }
+
+        return $end;
+    }
+
+    private function openLookbackCutoff(string $dateTime): string
+    {
+        return (new DateTimeImmutable($dateTime, new DateTimeZone("Asia/Jakarta")))
+            ->modify("-" . self::OPEN_LOOKBACK_HOURS . " hours")
+            ->format("Y-m-d H:i:s");
     }
 }
