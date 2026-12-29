@@ -25,6 +25,7 @@ class Attendance
         public ?string $employeeName = null,
         public ?string $employeeNip = null,
         public ?string $employeeCategory = null,
+        public string $shift = "non_shift",
     ) {
     }
 
@@ -49,7 +50,19 @@ class Attendance
             employeeName: $row["employee_name"] ?? null,
             employeeNip: $row["employee_nip"] ?? null,
             employeeCategory: $row["employee_category"] ?? null,
+            shift: $row["shift"] ?? "non_shift",
         );
+    }
+
+    public static function shiftLabel(string $shift): string
+    {
+        return match ($shift) {
+            "shift_1" => "Shift 1",
+            "shift_2" => "Shift 2",
+            "shift_3" => "Shift 3",
+            "wfa" => "WFA",
+            default => "Non Shift",
+        };
     }
 
     public static function statusLabel(string $status): string

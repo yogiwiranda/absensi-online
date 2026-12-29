@@ -359,7 +359,7 @@
         "operationId": "clockIn",
         "tags": ["Absensi"],
         "summary": "Clock in",
-        "description": "Butuh permission `attendance.clock`. Satu absensi per karyawan per tanggal (WIB). Berhasil bila koordinat berada dalam radius kantor. Foto (`photo`) opsional untuk API; di aplikasi web foto kamera wajib. Status `terlambat` bila waktu > `work_start_time + late_tolerance_min`, selain itu `hadir`.",
+        "description": "Butuh permission `attendance.clock`. `shift` opsional (default `non_shift`): `non_shift` (jam masuk `work_start_time`), `shift_1` 06:00-15:00, `shift_2` 14:00-23:00, `shift_3` 22:00-07:00 lintas hari, `wfa` (Work From Anywhere, jam masuk mengikuti Non Shift, bebas radius kantor). Satu absensi per karyawan per `attendance_date` (tanggal mulai shift; WIB). Khusus Shift 3, clock in sebelum pukul 12:00 dianggap lanjutan shift yang mulai kemarin. Berhasil bila koordinat berada dalam radius kantor, kecuali `wfa` (koordinat & jarak tetap disimpan tanpa penolakan radius). Foto (`photo`) opsional untuk API; di aplikasi web foto kamera wajib. Status `terlambat` bila waktu > jam mulai shift + `late_tolerance_min`, selain itu `hadir`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -397,7 +397,7 @@
         "operationId": "clockOut",
         "tags": ["Absensi"],
         "summary": "Clock out",
-        "description": "Butuh permission `attendance.clock`. Hanya bisa setelah clock in dan sekali per tanggal; validasi GPS + radius sama dengan clock in.",
+        "description": "Butuh permission `attendance.clock`. Hanya bisa setelah clock in dan sekali per shift; shift mengikuti baris clock in (tidak dipilih ulang). Clock out mencari absensi terbuka terbaru (maks 36 jam) sehingga Shift 3 dapat pulang keesokan hari. Untuk shift selain `wfa`, clock out sebelum jam selesai shift wajib mengisi `early_out_reason` (disimpan di `notes` sebagai `Pulang cepat (HH:MM): alasan`; status tidak diubah). Validasi GPS + radius sama dengan clock in (kecuali `wfa` bebas radius).",
         "requestBody": {
           "required": true,
           "content": {
@@ -1045,6 +1045,17 @@
           "now": {
             "type": "string",
             "description": "Opsional (alat uji): waktu lokal `YYYY-MM-DD HH:MM:SS` pengganti waktu server."
+          },
+          "shift": {
+            "type": "string",
+            "enum": ["non_shift", "shift_1", "shift_2", "shift_3", "wfa"],
+            "default": "non_shift",
+            "description": "Shift saat clock-in (opsional, default `non_shift` untuk kompatibilitas). Diabaikan saat clock-out."
+          },
+          "early_out_reason": {
+            "type": "string",
+            "maxLength": 180,
+            "description": "Alasan pulang cepat saat clock-out sebelum jam selesai shift (wajib untuk shift selain `wfa`; tidak berlaku untuk WFA)."
           }
         }
       },
@@ -1246,6 +1257,7 @@
           "employee_id": { "type": "integer" },
           "employee_name": { "type": ["string", "null"] },
           "attendance_date": { "type": "string", "format": "date" },
+          "shift": { "type": "string", "enum": ["non_shift", "shift_1", "shift_2", "shift_3", "wfa"] },
           "clock_in_at": { "type": ["string", "null"] },
           "clock_out_at": { "type": ["string", "null"] },
           "clock_in_lat": { "type": ["number", "null"] },

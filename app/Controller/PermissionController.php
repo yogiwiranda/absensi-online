@@ -98,6 +98,10 @@ class PermissionController
             if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $workStart)) {
                 throw new ValidationException("Jam masuk tidak valid (HH:MM)");
             }
+            $workEnd = trim((string) ($_POST["work_end_time"] ?? ""));
+            if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $workEnd)) {
+                throw new ValidationException("Jam pulang tidak valid (HH:MM)");
+            }
             $allowRegistration = !empty($_POST["allow_registration"]) ? "1" : "0";
 
             $settings = new SettingService();
@@ -105,6 +109,7 @@ class PermissionController
             $settings->set("office_longitude", (string) $longitude);
             $settings->set("attendance_radius_m", (string) $radius);
             $settings->set("work_start_time", $workStart);
+            $settings->set("work_end_time", $workEnd);
             $settings->set("late_tolerance_min", (string) $tolerance);
             $settings->set("overtime_rate_per_hour", (string) $overtimeRate);
             $settings->set("allow_registration", $allowRegistration);

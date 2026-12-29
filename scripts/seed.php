@@ -201,6 +201,7 @@ if (!function_exists("migrateSchema")) {
                 id INT UNSIGNED NOT NULL AUTO_INCREMENT,
                 employee_id INT UNSIGNED NOT NULL,
                 attendance_date DATE NOT NULL,
+                shift VARCHAR(20) NOT NULL DEFAULT 'non_shift',
                 clock_in_at DATETIME NULL,
                 clock_out_at DATETIME NULL,
                 clock_in_lat DECIMAL(10,7) NULL,
@@ -321,6 +322,7 @@ if (!function_exists("migrateSchema")) {
         ensureColumn($pdo, "attendances", "clock_out_photo", "VARCHAR(255) NULL AFTER clock_out_distance_m");
         ensureColumn($pdo, "attendances", "clock_in_cloud_at", "DATETIME NULL AFTER clock_out_photo");
         ensureColumn($pdo, "attendances", "clock_out_cloud_at", "DATETIME NULL AFTER clock_in_cloud_at");
+        ensureColumn($pdo, "attendances", "shift", "VARCHAR(20) NOT NULL DEFAULT 'non_shift' AFTER attendance_date");
         ensureColumn($pdo, "daily_payslips", "details", "LONGTEXT NULL AFTER take_home_pay");
         if (ensureColumn($pdo, "leave_requests", "result_seen_at", "DATETIME NULL AFTER review_note")) {
             $pdo->exec("UPDATE leave_requests SET result_seen_at = COALESCE(reviewed_at, NOW())

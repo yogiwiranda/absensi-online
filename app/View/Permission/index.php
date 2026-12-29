@@ -79,23 +79,28 @@ $s = $settings;
         </div>
         <div class="grid grid-cols-2 gap-2">
             <div>
+                <label class="label" for="work_start_time">Jam Masuk Non Shift</label>
+                <input class="input" id="work_start_time" name="work_start_time" type="time" value="<?= e($s["work_start_time"] ?? "08:00") ?>" required>
+            </div>
+            <div>
+                <label class="label" for="work_end_time">Jam Pulang Non Shift</label>
+                <input class="input" id="work_end_time" name="work_end_time" type="time" value="<?= e($s["work_end_time"] ?? "17:00") ?>" required>
+            </div>
+        </div>
+        <p class="text-xs text-slate-500">Jam masuk &amp; pulang Non Shift dan WFA mengikuti pengaturan ini; Shift 1 (06:00-15:00), Shift 2 (14:00-23:00), dan Shift 3 (22:00-07:00) memakai jadwal tetap.</p>
+        <div class="grid grid-cols-2 gap-2">
+            <div>
                 <label class="label" for="attendance_radius_m">Radius Absensi (m)</label>
                 <input class="input" id="attendance_radius_m" name="attendance_radius_m" type="number" inputmode="numeric" min="1" step="1" value="<?= e($s["attendance_radius_m"] ?? "100") ?>" required>
             </div>
             <div>
-                <label class="label" for="work_start_time">Jam Masuk</label>
-                <input class="input" id="work_start_time" name="work_start_time" type="time" value="<?= e($s["work_start_time"] ?? "08:00") ?>" required>
-            </div>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-            <div>
                 <label class="label" for="late_tolerance_min">Toleransi Terlambat (menit)</label>
                 <input class="input" id="late_tolerance_min" name="late_tolerance_min" type="number" inputmode="numeric" min="0" step="1" value="<?= e($s["late_tolerance_min"] ?? "15") ?>" required>
             </div>
-            <div>
-                <label class="label" for="overtime_rate_per_hour">Tarif Lembur per Jam (Rp)</label>
-                <input class="input" id="overtime_rate_per_hour" name="overtime_rate_per_hour" type="number" inputmode="decimal" min="0" step="0.01" value="<?= e($s["overtime_rate_per_hour"] ?? "0") ?>" required>
-            </div>
+        </div>
+        <div>
+            <label class="label" for="overtime_rate_per_hour">Tarif Lembur per Jam (Rp)</label>
+            <input class="input" id="overtime_rate_per_hour" name="overtime_rate_per_hour" type="number" inputmode="decimal" min="0" step="0.01" value="<?= e($s["overtime_rate_per_hour"] ?? "0") ?>" required>
         </div>
         <p class="mt-1 text-xs text-slate-500">Tarif lembur 0 berarti lembur belum dihitung sebagai upah tambahan.</p>
         <label class="flex items-center gap-2 text-sm text-slate-700">

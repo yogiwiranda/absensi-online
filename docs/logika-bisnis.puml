@@ -120,28 +120,47 @@ stop
 @enduml
 
 @startuml Alur Absensi Clock In dan Clock Out
-title Alur Absensi — Clock In / Clock Out (Foto Kamera + GPS)
+title Alur Absensi — Clock In / Clock Out (Pilih Shift, Foto Kamera + GPS)
 
 start
-:Karyawan buka halaman Absensi (kamera disiapkan otomatis);
+:Karyawan buka halaman Absensi (kamera disiapkan otomatis,
+ daftar shift: non_shift, shift_1, shift_2, shift_3, wfa);
+if (Aksi?) then (Clock In)
+  :Karyawan wajib memilih shift terlebih dahulu;
+  if (Shift valid?) then (tidak)
+    :Tolak: pilih shift terlebih dahulu / shift tidak valid;
+    stop
+  else (ya)
+  endif
+else (Clock Out)
+  :Shift mengikuti baris absensi terbuka (tidak pilih ulang);
+endif
 :Karyawan tekan tombol Clock In / Clock Out;
 :Kamera ambil foto (canvas maks 1280 px -> data URL JPEG) + lokasi GPS -> lat/lng;
 :Kirim ke server (web wajib foto, API v1 photo opsional dan lat/lng wajib);
 :Server: cek karyawan ada dan aktif;
 :Server: tentukan tanggal dan waktu WIB (Asia/Jakarta);
-if (Aksi?) then (Clock In)
-  if (Sudah ada baris attendances hari ini?) then (ya)
-    :Tolak: sudah clock in (termasuk baris cuti/izin/sakit);
+if (Clock In?) then (ya)
+  :Tentukan attendance_date = tanggal mulai shift
+   (Shift 3 clock in < 12:00 dianggap mulai kemarin);
+  if (Sudah ada baris attendances pada attendance_date?) then (ya)
+    :Tolak: sudah clock in;
     stop
   else (tidak)
   endif
-else (Clock Out)
-  if (Sudah clock in hari ini?) then (tidak)
-    :Tolak: belum clock in;
+else (tidak / Clock Out)
+  :Cari baris absensi terbuka terbaru (clock_out_at NULL, clock_in >= 36 jam lalu)
+   agar pulang Shift 3 keesokan hari menutup baris hari sebelumnya;
+  if (Baris terbuka ada?) then (tidak)
+    if (Sudah clock out pada absensi terakhir?) then (ya)
+      :Tolak: sudah clock out;
+    else (tidak)
+      :Tolak: belum clock in;
+    endif
     stop
   else (ya)
-    if (Sudah clock out?) then (ya)
-      :Tolak: sudah clock out;
+    if (Waktu clock out sebelum clock in?) then (ya)
+      :Tolak: waktu clock out tidak valid;
       stop
     else (tidak)
     endif
@@ -149,10 +168,14 @@ else (Clock Out)
 endif
 :Server: validasi GPS lebih dulu — lat/lng numerik dan dalam rentang,
  hitung haversine ke office_latitude/office_longitude;
-if (distance lebih besar dari attendance_radius_m?) then (ya)
-  :Tolak: di luar radius kantor + jarak aktual;
-  stop
+if (Shift WFA?) then (ya)
+  :Lewati penolakan radius (koordinat & jarak tetap disimpan);
 else (tidak)
+  if (distance lebih besar dari attendance_radius_m?) then (ya)
+    :Tolak: di luar radius kantor + jarak aktual;
+    stop
+  else (tidak)
+  endif
 endif
 :Server: validasi foto — jika kosong web wajib tolak dan API lanjut tanpa foto,
  data URL JPEG/PNG/WEBP, maks 2 MB, MIME asli via getimagesizefromstring, maks 25 MP;
@@ -164,14 +187,25 @@ endif
 :Konversi dan simpan foto: resize maks sisi panjang 1280 px (tanpa upscale)
  -> WebP kualitas 80 (fallback JPEG kualitas 78) ke public/uploads/attendance/;
 if (Clock In?) then (ya)
-  if (waktu lebih dari work_start_time + late_tolerance_min?) then (ya)
+  :Jam mulai shift: non_shift/wfa = work_start_time; shift_1 = 06:00; shift_2 = 14:00; shift_3 = 22:00;
+  if (waktu clock in lebih dari jam mulai shift + late_tolerance_min?) then (ya)
     :status = terlambat;
   else (tidak)
     :status = hadir;
   endif
-  :Insert attendances: clock_in_at, koordinat, jarak, foto;
+  :Insert attendances: shift, attendance_date, clock_in_at, koordinat, jarak, foto;
 else (Clock Out)
-  :Update attendances: clock_out_at, koordinat, jarak, foto
+  if (Shift bukan WFA dan clock out sebelum jam selesai shift?) then (ya)
+    :Jam selesai: non_shift = work_end_time; shift_1 = 15:00; shift_2 = 23:00; shift_3 = 07:00 hari berikutnya;
+    if (Alasan pulang cepat diisi?) then (tidak)
+      :Tolak: wajib isi alasan pulang cepat;
+      stop
+    else (ya)
+      :Catat alasan ke notes: "Pulang cepat (HH:MM): alasan";
+    endif
+  else (tidak)
+  endif
+  :Update attendances: clock_out_at, koordinat, jarak, foto, notes
    (status hadir/terlambat tidak diubah);
 endif
 if (Insert/update DB gagal?) then (ya)
@@ -184,6 +218,9 @@ endif
 note right
   Semua validasi diulang di server, jangan percaya klaim klien.
   Satu baris per karyawan per tanggal (UNIQUE employee_id + attendance_date).
+  attendance_date = tanggal mulai shift; Shift 3 lintas hari memakai tanggal mulai.
+  WFA: foto & GPS tetap wajib/dicatat, radius kantor tidak membatasi, pulang bebas.
+  Pulang cepat wajib alasan dan disimpan di notes; status tetap hadir/terlambat.
   Foto lama sebelum v1.4.0 tetap format aslinya dan tidak dikonversi ulang.
   Jam clock in dan attendance_date selalu mengacu waktu WIB.
 end note
@@ -578,6 +615,7 @@ entity "attendances" as attendances {
   --
   employee_id : INT UNSIGNED <<FK>>
   attendance_date : DATE
+  shift : VARCHAR(20)
   clock_in_at : DATETIME NULL
   clock_out_at : DATETIME NULL
   clock_in_lat : DECIMAL(10,7) NULL
@@ -690,6 +728,9 @@ note bottom of daily_payslips
   Semua kolom created_at/updated_at memakai DEFAULT CURRENT_TIMESTAMP,
   updated_at ON UPDATE CURRENT_TIMESTAMP.
   clock_in_cloud_at dan clock_out_cloud_at diisi waktu WIB saat arsip B2 berhasil.
+  attendances.shift: non_shift (default), shift_1, shift_2, shift_3, wfa.
+  Setting app_settings: work_start_time (default 08:00), work_end_time (default 17:00)
+  untuk Non Shift/WFA; late_tolerance_min default 15.
 end note
 
 @enduml

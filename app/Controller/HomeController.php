@@ -34,7 +34,7 @@ class HomeController
         $today = null;
         $recent = [];
         if ($employee !== null) {
-            $today = $attendanceService->today($employee->id);
+            $today = $attendanceService->current($employee->id);
             $recent = array_slice($attendanceService->history($employee->id), 0, 5);
         }
 
