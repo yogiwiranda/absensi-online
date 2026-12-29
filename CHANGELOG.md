@@ -4,6 +4,20 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.5.1] - 2026-12-28
+
+### Changed
+- Dokumentasi `docs/logika-bisnis.puml` diselaraskan dengan aplikasi v1.5.0: urutan validasi GPS
+  sebelum foto pada absensi, aturan registrasi (`allow_registration`, password minimal 6, NIP/divisi),
+  throttle login (akun nonaktif tidak dicatat), proteksi aktivasi/hapus user, batas batch arsip B2 per
+  sisi foto (`attempted`), aturan generate/finalisasi/hapus periode payroll draft, validasi pengajuan
+  cuti & lembur, serta penambahan diagram baru **Alur Badge Notifikasi Dashboard** (badge tile Menu,
+  mark-as-read `result_seen_at`/`seen_at`, backfill migrasi).
+- ER diagram diperbarui: kolom `leave_requests.result_seen_at`, `overtime_requests.result_seen_at`,
+  `daily_payslips.seen_at`, koreksi tipe/panjang/nullable/UNIQUE sesuai `scripts/seed.php`, serta
+  perilaku FK penting (`daily_payslips.period_id` CASCADE, `employee_id` RESTRICT).
+- Tidak ada perubahan kode aplikasi, skema DB, API v1, maupun OpenAPI.
+
 ## [1.5.0] - 2026-12-28
 
 ### Added

@@ -6,7 +6,7 @@ date_default_timezone_set("Asia/Jakarta");
 
 const APP_NAME = "Absensi Online";
 const APP_SHORT = "Absensi";
-const APP_VERSION = "1.5.0";
+const APP_VERSION = "1.5.1";
 
 const SESSION_COOKIE = "ABS-SESSION";
 const FLASH_COOKIE = "ABS-FLASH";

@@ -79,7 +79,7 @@ Tabel: `users` (`email` UNIQUE VARCHAR 254, role `superadmin/admin/user`, `is_ac
 - **Kalkulasi gaji harian** (`PayrollService::generate()`):
   - Periode dari `start_date` s.d. `end_date` (inklusif). Hanya karyawan `harian` aktif (kecuali ditentukan lain) yang dihitung.
   - `days_present` = jumlah `attendances` status `hadir`/`terlambat` dalam periode. `cuti/izin/sakit` **tidak** dihitung sebagai hari berbayar (default; dapat diubah lewat setting jika dibutuhkan). `alpha` tidak berbayar.
-  - `daily_wage` = upah efektif karyawan (perorangan > global) pada tanggal-tanggal periode; bila upah berubah di tengah periode, `base_total` = Σ (upah efektif tanggal × status hadir pada tanggal itu), `daily_wage` slip = upah pada hari terakhir berbayar atau rata-rata tertimbang (detail per hari disimpan di `details` JSON).
+  - `daily_wage` = upah efektif karyawan (perorangan > global) pada tanggal-tanggal periode; bila upah berubah di tengah periode, `base_total` = Σ (upah efektif tanggal × status hadir pada tanggal itu), `daily_wage` slip = upah pada hari berbayar terakhir (0 bila tidak ada hari berbayar; detail per hari disimpan di `details` JSON).
   - `overtime_total` = Σ menit `overtime_requests` berstatus `approved` pada periode × (`overtime_rate_per_hour` / 60); bila `overtime_rate_per_hour` = 0 → 0.
   - `take_home_pay = base_total + overtime_total − deduction`. Generate menyimpan snapshot (tidak berubah walau master diubah). Upsert per `(period_id, employee_id)` saat regenerate periode `draft`.
   - **Finalisasi** (`PayrollService::setStatus(..., "final")` + `finalizeIssues()`): ditolak bila belum ada slip, total `days_present` = 0, snapshot rincian slip memuat hari berbayar tanpa clock in/out, atau `attendances` terkini milik karyawan dalam slip masih `hadir`/`terlambat` tanpa `clock_out_at`. Cuti/izin/sakit/alpha diabaikan. Bila clock out dilengkapi setelah generate, regenerate draft dulu. UI menampilkan daftar penghalang dan menonaktifkan tombol Finalkan; validasi server tetap penentu utama.
@@ -155,25 +155,22 @@ Tabel: `users` (`email` UNIQUE VARCHAR 254, role `superadmin/admin/user`, `is_ac
 
 ## Work State
 
-**Rilis v1.5.0 selesai (2026-12-28).** Fitur issue #17 terimplementasi & teruji:
-hapus periode payroll **draft** beserta slipnya (`POST /payroll/{id}/delete`, tombol Hapus di daftar & detail;
-final ditolak; transaksi + `SELECT ... FOR UPDATE`), serta **badge notifikasi** tile Menu dashboard (Cuti/Izin,
-Lembur, Slip Gaji) dengan penanda baca `result_seen_at`/`seen_at` (migrasi idempotent + backfill sekali data
-lama selesai/final; mark-as-read saat membuka daftar; review pengajuan mereset `result_seen_at`).
-Verifikasi: `php -l` 0 error; **PHPUnit lulus 213 test, 1189 assertion**; smoke CLI + HTTP di DB prod
-(migrasi kolom baru + backfill terverifikasi; data temp periode draft/slip 2099 & pending cuti/lembur dibuat
-lalu dibersihkan; login admin → `/payroll` 200 memuat tombol Hapus draft di daftar & detail; `GET /payroll/{draft}`
-200; `POST /payroll/{draft}/delete` 302 `/payroll` dan periode+slip terhapus; urutan terverifikasi; `POST` hapus
-periode `final` 302 tanpa menghapus data; dashboard 200 menampilkan 2 badge bernilai `1` untuk pending cuti &
-lembur; `/css/app.css` memuat `.nav-count-badge`; sesi smoke dihapus) semua lulus dan data smoke prod bersih.
-Workflow GitHub: issue #17 → branch `feat/hapus-draft-notifikasi-dashboard` → PR #18 → merge squash `d560335`
-di `main` → branch lokal/remote dihapus → bump `APP_VERSION` 1.5.0 + CHANGELOG + tag/release `v1.5.0`.
-**Build deploy terverifikasi:** `php scripts/build-deploy.php` → `Desktop/absensi-online-v1.5.0-deploy.zip`
-(1.375 file, 6.580.350 byte, 0 BOM tersisa, semua self-verify lulus).
+**Rilis v1.5.1 selesai (2026-12-28).** Dokumentasi `docs/logika-bisnis.puml` diselaraskan penuh dengan
+aplikasi v1.5.0 (issue #19): 8 diagram (7 diperbarui + baru **Alur Badge Notifikasi Dashboard**), mencakup
+urutan validasi GPS sebelum foto, registrasi & proteksi user, throttle login, batas batch arsip B2, aturan
+generate/finalisasi/hapus periode payroll draft, validasi pengajuan, serta ER varchar/tanggal/panjang/FK dan
+3 kolom penanda baca (`result_seen_at`, `seen_at`). Tidak ada perubahan kode aplikasi, skema DB, API v1,
+maupun OpenAPI. Verifikasi: script validasi struktur sementara (8 diagram, 155 label, `if/endif` &
+`while/endwhile` seimbang, tanpa BOM/CR) — CLI PlantUML/Java tidak tersedia di mesin; `php -l config/app.php`
+0 error; **PHPUnit lulus 213 test, 1189 assertion**; `git diff` hanya file puml pada PR.
+Workflow GitHub: issue #19 → branch `chore/docs-logika-bisnis` → PR #20 → merge squash `56fec8b` di `main`
+→ branch lokal/remote dihapus → bump `APP_VERSION` 1.5.1 + CHANGELOG + tag/release `v1.5.1`.
+**Build deploy terverifikasi:** `php scripts/build-deploy.php` → `Desktop/absensi-online-v1.5.1-deploy.zip`
+(1.375 file, 6.583.542 byte, 0 BOM tersisa, semua self-verify lulus).
 
 ## Next Move (opsional / menunggu keputusan user):
 
-- Operasional hosting mengikuti `PANDUAN-DEPLOY-HOSTING.md` (ekstrak zip v1.5.0 ke `htdocs`, isi `.env`
+- Operasional hosting mengikuti `PANDUAN-DEPLOY-HOSTING.md` (ekstrak zip v1.5.1 ke `htdocs`, isi `.env`
   termasuk kredensial B2 bila arsip foto diaktifkan, buka domain — boot menjalankan migrasi + seed + backfill
   karyawan otomatis; login `admin@local.com`/`admin123`, ganti password, atur koordinat/radius/jam masuk,
   aktifkan HTTPS untuk kamera/GPS, lalu aktifkan arsip foto di menu Backup setelah Tes Koneksi B2 sukses).
