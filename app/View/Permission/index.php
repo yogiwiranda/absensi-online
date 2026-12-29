@@ -37,6 +37,34 @@ $s = $settings;
 </section>
 
 <section class="card">
+    <h3 class="card-title mb-1">Logo Perusahaan</h3>
+    <p class="mb-3 text-xs leading-relaxed text-slate-500">Logo dipakai pada halaman login, sidebar, dan favicon browser. Bila belum ada, tampilan memakai ikon kamera default. Gambar JPG/PNG/WEBP (maks 1 MB) otomatis dikonversi ke WebP maksimal 256 px.</p>
+    <?php if (($logoUrl ?? null) !== null): ?>
+        <div class="mb-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <span class="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1">
+                <img src="<?= e((string) $logoUrl) ?>" alt="Logo perusahaan" class="h-full w-full object-contain">
+            </span>
+            <p class="min-w-0 flex-1 text-xs leading-relaxed text-slate-500">Logo aktif. <span class="font-semibold text-slate-700">WebP · favicon browser mengikuti logo.</span></p>
+        </div>
+        <form method="post" action="/permissions/logo/delete" class="mb-3">
+            <button type="submit" class="btn btn-danger btn-sm btn-block" data-confirm="Hapus logo perusahaan dan kembali ke ikon kamera default?"><?= absIcon("trash", "h-3.5 w-3.5") ?> Hapus Logo</button>
+        </form>
+    <?php else: ?>
+        <div class="mb-3 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <span class="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-teal-600 text-white"><?= absIcon("camera", "h-7 w-7") ?></span>
+            <p class="min-w-0 flex-1 text-xs leading-relaxed text-slate-500">Belum ada logo. Ikon kamera default tetap dipakai pada login, sidebar, dan favicon.</p>
+        </div>
+    <?php endif; ?>
+    <form method="post" action="/permissions/logo" enctype="multipart/form-data" class="space-y-3">
+        <div>
+            <label class="label" for="logo">Pilih file logo (JPG/PNG/WEBP, maks 1 MB)</label>
+            <input class="input" id="logo" name="logo" type="file" accept="image/jpeg,image/png,image/webp" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block"><?= absIcon("check", "h-4 w-4") ?> Unggah Logo</button>
+    </form>
+</section>
+
+<section class="card">
     <h3 class="card-title mb-3">Pengaturan Aplikasi &amp; Absensi</h3>
     <form method="post" action="/permissions/settings" class="space-y-3">
         <div class="grid grid-cols-2 gap-2">

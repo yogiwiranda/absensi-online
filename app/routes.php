@@ -17,6 +17,7 @@ use Programmerkeren\AbsensiOnline\Controller\BackupController;
 use Programmerkeren\AbsensiOnline\Controller\DocsController;
 use Programmerkeren\AbsensiOnline\Controller\DivisionController;
 use Programmerkeren\AbsensiOnline\Controller\EmployeeController;
+use Programmerkeren\AbsensiOnline\Controller\FaviconController;
 use Programmerkeren\AbsensiOnline\Controller\HomeController;
 use Programmerkeren\AbsensiOnline\Controller\LeaveController;
 use Programmerkeren\AbsensiOnline\Controller\OvertimeController;
@@ -29,6 +30,9 @@ use Programmerkeren\AbsensiOnline\Middleware\ApiAuth;
 use Programmerkeren\AbsensiOnline\Middleware\MustLogin;
 use Programmerkeren\AbsensiOnline\Middleware\MustNotLogin;
 use Programmerkeren\AbsensiOnline\Middleware\MustPermission;
+
+// ---------- Branding & favicon ----------
+Router::get("/favicon", [FaviconController::class, "show"]);
 
 // ---------- Auth & halaman utama ----------
 Router::get("/login", [HomeController::class, "login"], [MustNotLogin::class]);
@@ -118,6 +122,8 @@ Router::post("/users/(\d+)/delete", [UserController::class, "delete"], [MustLogi
 Router::get("/permissions", [PermissionController::class, "index"], [MustLogin::class, [MustPermission::class, "permissions.manage"]]);
 Router::post("/permissions/roles", [PermissionController::class, "saveRole"], [MustLogin::class, [MustPermission::class, "permissions.manage"]]);
 Router::post("/permissions/settings", [PermissionController::class, "saveSettings"], [MustLogin::class, [MustPermission::class, "permissions.manage"]]);
+Router::post("/permissions/logo", [PermissionController::class, "uploadLogo"], [MustLogin::class, [MustPermission::class, "permissions.manage"]]);
+Router::post("/permissions/logo/delete", [PermissionController::class, "deleteLogo"], [MustLogin::class, [MustPermission::class, "permissions.manage"]]);
 
 // ---------- API Client ----------
 Router::get("/api-clients", [ApiClientController::class, "index"], [MustLogin::class, [MustPermission::class, "api_client.manage"]]);

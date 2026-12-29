@@ -16,6 +16,8 @@ $currentPath = $_SERVER["PATH_INFO"] ?? parse_url($requestUri, PHP_URL_PATH) ?? 
 $activePath = rtrim($currentPath, "/") ?: "/";
 
 $flash = Flasher::getFlash();
+$faviconUrl = absFaviconUrl();
+$companyLogoUrl = absCompanyLogoUrl();
 
 $menuSections = [];
 $menuSections[] = ["label" => "Utama", "items" => [
@@ -78,6 +80,7 @@ if ($adminItems !== []) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0f172a">
 <title><?= e(($pageTitle ?? "Beranda") . " — " . APP_NAME) ?></title>
+<link rel="icon" href="<?= e($faviconUrl) ?>">
 <link rel="stylesheet" href="/css/app.css?v=<?= (int) @filemtime(__DIR__ . "/../../public/css/app.css") ?>">
 </head>
 <body class="min-h-screen bg-slate-200 text-slate-800">
@@ -99,7 +102,13 @@ if ($adminItems !== []) {
         <aside class="drawer-panel" aria-label="Menu navigasi">
             <div class="flex items-center justify-between border-b border-slate-200 px-4 py-4">
                 <div class="flex items-center gap-3">
-                    <span class="grid h-10 w-10 place-items-center rounded-xl bg-teal-600 text-white"><?= absIcon("camera") ?></span>
+                    <?php if ($companyLogoUrl !== null): ?>
+                        <span class="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-white p-0.5">
+                            <img src="<?= e($companyLogoUrl) ?>" alt="Logo perusahaan" class="h-full w-full object-contain">
+                        </span>
+                    <?php else: ?>
+                        <span class="grid h-10 w-10 place-items-center rounded-xl bg-teal-600 text-white"><?= absIcon("camera") ?></span>
+                    <?php endif; ?>
                     <div>
                         <p class="text-sm font-bold text-slate-900"><?= e(APP_NAME) ?></p>
                         <p class="text-xs text-slate-500">v<?= e(APP_VERSION) ?></p>

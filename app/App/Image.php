@@ -161,6 +161,107 @@ class Image
         return $jpegFilename;
     }
 
+    public static function uploadAsWebp(
+        array $file,
+        string $directory,
+        string $filename,
+        int $maxBytes = 1_000_000,
+        int $maxSide = 256,
+        int $quality = 80
+    ): string {
+        if (($file["error"] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            throw new ValidationException("File logo wajib dipilih");
+        }
+        if (($file["error"] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK) {
+            throw new ValidationException("Gagal mengunggah logo");
+        }
+        if ((int) ($file["size"] ?? 0) > $maxBytes) {
+            throw new ValidationException("Ukuran logo maksimal " . round($maxBytes / 1048576, 1) . " MB");
+        }
+
+        $tmp = $file["tmp_name"] ?? "";
+        if (!is_string($tmp) || $tmp === "" || !is_file($tmp)) {
+            throw new ValidationException("Gagal mengunggah logo");
+        }
+        $binary = @file_get_contents($tmp);
+        if ($binary === false || $binary === "") {
+            throw new ValidationException("Data logo tidak valid");
+        }
+        if (strlen($binary) > $maxBytes) {
+            throw new ValidationException("Ukuran logo maksimal " . round($maxBytes / 1048576, 1) . " MB");
+        }
+
+        $info = @getimagesizefromstring($binary);
+        $mime = is_array($info) ? ($info["mime"] ?? "") : "";
+        if (!in_array($mime, ["image/jpeg", "image/png", "image/webp"], true)) {
+            throw new ValidationException("Format logo tidak didukung (JPEG/PNG/WEBP)");
+        }
+        $width = (int) ($info[0] ?? 0);
+        $height = (int) ($info[1] ?? 0);
+        if ($width <= 0 || $height <= 0 || ($width * $height) > self::MAX_PIXELS) {
+            throw new ValidationException("Resolusi logo terlalu besar (maks 25 MP)");
+        }
+
+        if (!function_exists("imagecreatefromstring") || !function_exists("imagewebp")) {
+            throw new ValidationException("Pemrosesan gambar tidak tersedia di server");
+        }
+        if (!is_dir($directory) && !@mkdir($directory, 0775, true) && !is_dir($directory)) {
+            throw new ValidationException("Gagal menyiapkan folder logo");
+        }
+        $directory = rtrim($directory, "/");
+
+        $source = @imagecreatefromstring($binary);
+        if ($source === false) {
+            throw new ValidationException("Data logo tidak valid");
+        }
+
+        $sourceWidth = imagesx($source);
+        $sourceHeight = imagesy($source);
+        $scale = min(1.0, $maxSide / max($sourceWidth, $sourceHeight));
+        $targetWidth = max(1, (int) round($sourceWidth * $scale));
+        $targetHeight = max(1, (int) round($sourceHeight * $scale));
+
+        $target = imagecreatetruecolor($targetWidth, $targetHeight);
+        if ($target === false) {
+            imagedestroy($source);
+            throw new ValidationException("Gagal memproses logo");
+        }
+
+        imagealphablending($target, false);
+        imagesavealpha($target, true);
+        $transparent = imagecolorallocatealpha($target, 0, 0, 0, 127);
+        if ($transparent !== false) {
+            imagefill($target, 0, 0, $transparent);
+        }
+        imagecopyresampled($target, $source, 0, 0, 0, 0, $targetWidth, $targetHeight, $sourceWidth, $sourceHeight);
+        imagedestroy($source);
+
+        $baseName = pathinfo($filename, PATHINFO_FILENAME);
+        $finalName = $baseName . ".webp";
+        $tempPath = $directory . "/." . $baseName . "-" . bin2hex(random_bytes(6)) . ".webp";
+        $saved = @imagewebp($target, $tempPath, $quality);
+        imagedestroy($target);
+        if (!$saved || !is_file($tempPath) || (int) @filesize($tempPath) === 0) {
+            if (is_file($tempPath)) {
+                @unlink($tempPath);
+            }
+            throw new ValidationException("Gagal menyimpan logo");
+        }
+
+        $storedInfo = @getimagesize($tempPath);
+        if (!is_array($storedInfo) || ($storedInfo["mime"] ?? "") !== "image/webp") {
+            @unlink($tempPath);
+            throw new ValidationException("Gagal menyimpan logo");
+        }
+
+        if (!@rename($tempPath, $directory . "/" . $finalName)) {
+            @unlink($tempPath);
+            throw new ValidationException("Gagal menyimpan logo");
+        }
+
+        return $finalName;
+    }
+
     public static function mimeForPath(string $path): string
     {
         return match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {

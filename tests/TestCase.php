@@ -41,6 +41,7 @@ abstract class TestCase extends BaseTestCase
     protected function wipe(): void
     {
         $this->deleteAttendancePhotos();
+        $this->deleteBrandingLogo();
 
         foreach ([
             "DELETE FROM daily_payslips",
@@ -68,7 +69,16 @@ abstract class TestCase extends BaseTestCase
     protected function tearDown(): void
     {
         $this->deleteAttendancePhotos();
+        $this->deleteBrandingLogo();
         parent::tearDown();
+    }
+
+    private function deleteBrandingLogo(): void
+    {
+        $logo = rtrim(UPLOAD_PATH, "/") . "/branding/company-logo.webp";
+        if (is_file($logo)) {
+            @unlink($logo);
+        }
     }
 
     private function deleteAttendancePhotos(): void

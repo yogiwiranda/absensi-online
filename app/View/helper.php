@@ -76,6 +76,28 @@ if (!function_exists("statusBadge")) {
     }
 }
 
+if (!function_exists("absCompanyLogoUrl")) {
+    function absCompanyLogoUrl(): ?string
+    {
+        try {
+            return (new \Programmerkeren\AbsensiOnline\Service\BrandingService())->logoUrl();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+}
+
+if (!function_exists("absFaviconUrl")) {
+    function absFaviconUrl(): string
+    {
+        try {
+            return (new \Programmerkeren\AbsensiOnline\Service\BrandingService())->faviconUrl();
+        } catch (\Throwable) {
+            return "/favicon";
+        }
+    }
+}
+
 if (!function_exists("absNavActive")) {
     function absNavActive(string $needle, string $path): bool
     {
