@@ -30,6 +30,7 @@ $target = ($code === 403) ? "/" : "/";
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?= e((string) $code) ?> — <?= e($title) ?> · <?= e(APP_NAME) ?></title>
+<link rel="icon" href="<?= e(absFaviconUrl()) ?>">
 <link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="min-h-screen bg-slate-100">

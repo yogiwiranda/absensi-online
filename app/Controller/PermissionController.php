@@ -8,6 +8,7 @@ use Programmerkeren\AbsensiOnline\App\Flasher;
 use Programmerkeren\AbsensiOnline\App\View;
 use Programmerkeren\AbsensiOnline\Config\Database;
 use Programmerkeren\AbsensiOnline\Exception\ValidationException;
+use Programmerkeren\AbsensiOnline\Service\BrandingService;
 use Programmerkeren\AbsensiOnline\Service\PermissionService;
 use Programmerkeren\AbsensiOnline\Service\SessionService;
 use Programmerkeren\AbsensiOnline\Service\SettingService;
@@ -32,7 +33,38 @@ class PermissionController
             "roleKeys" => $permissionService->keysForRole($role),
             "permissions" => PermissionService::PERMISSIONS,
             "settings" => (new SettingService($pdo))->all(),
+            "logoUrl" => (new BrandingService($pdo))->logoUrl(),
         ]);
+    }
+
+    public function uploadLogo(): void
+    {
+        try {
+            $file = $_FILES["logo"] ?? null;
+            if (!is_array($file)) {
+                throw new ValidationException("File logo wajib dipilih");
+            }
+            (new BrandingService())->upload($file);
+            Flasher::flash("Logo perusahaan berhasil diunggah.", "success");
+        } catch (ValidationException $exception) {
+            Flasher::flash($exception->getMessage(), "danger");
+        } catch (\Throwable $exception) {
+            Flasher::flash("Gagal mengunggah logo: " . $exception->getMessage(), "danger");
+        }
+
+        View::redirect("/permissions");
+    }
+
+    public function deleteLogo(): void
+    {
+        try {
+            (new BrandingService())->remove();
+            Flasher::flash("Logo perusahaan dihapus. Ikon kamera default dipakai kembali.", "success");
+        } catch (\Throwable $exception) {
+            Flasher::flash("Gagal menghapus logo: " . $exception->getMessage(), "danger");
+        }
+
+        View::redirect("/permissions");
     }
 
     public function saveRole(): void

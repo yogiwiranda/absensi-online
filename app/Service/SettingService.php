@@ -18,6 +18,7 @@ class SettingService
         "work_start_time" => "08:00",
         "late_tolerance_min" => "15",
         "overtime_rate_per_hour" => "0",
+        "company_logo" => "",
         "photo_archive_enabled" => "0",
         "photo_archive_days" => "90",
         "photo_archive_last_run" => "0",
