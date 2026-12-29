@@ -4,6 +4,22 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.7.0] - 2026-12-29
+
+### Added
+- Pilihan **shift kerja** saat clock in: `Non Shift` (default, mengikuti pengaturan `work_start_time`–`work_end_time`), `Shift 1` (06:00–15:00), `Shift 2` (14:00–23:00), `Shift 3` (22:00–07:00 lintas hari), dan `WFA` (Work From Anywhere). Shift tersimpan pada kolom baru `attendances.shift` (default `non_shift` untuk data lama) dan terkunci saat clock out.
+- **Aturan Shift 3 lintas hari**: absensi dini hari (< 12:00 WIB) dicatat pada tanggal mulai shift kemarin; clock out mencari absensi terbuka terbaru (maks. 36 jam) sehingga Shift 3 dapat pulang keesokan hari.
+- **WFA**: tidak dibatasi radius kantor, tetapi foto kamera dan koordinat GPS tetap wajib diambil (web) / opsional foto (API) dan jarak tetap disimpan; jam masuk mengikuti Non Shift, jam pulang bebas.
+- **Alasan pulang cepat**: untuk Non Shift/Shift 1–3, clock out sebelum jam selesai shift wajib mengisi alasan (maks. 180 karakter) yang disimpan di `notes` sebagai `Pulang cepat (HH:MM): alasan`; status `hadir`/`terlambat` tidak berubah.
+- Setting baru `work_end_time` (default `17:00`) untuk jam pulang Non Shift/WFA di halaman `/permissions`, beserta penanda jadwal shift tetap.
+- UI absensi menampilkan dropdown shift (wajib saat clock in), informasi jadwal/radius per shift, field alasan pulang cepat, badge shift, catatan pulang cepat, serta pesan status cuti/izin/sakit/alpha; riwayat absensi mendapat filter dan badge shift.
+- API v1: field opsional `shift` (default `non_shift`) pada clock in, field opsional `early_out_reason` pada clock out, dan field `shift` pada serializer absensi; dokumentasi `absensi-openapi.json` dan `docs/logika-bisnis.puml` diperbarui.
+- Test baru `AttendanceShiftTest` (opsi shift, jadwal & keterlambatan per shift, Shift 3 lintas hari/dini hari, WFA, validasi radius, pulang cepat, filter shift, route web/API/OpenAPI) — total suite menjadi 242 test, 1400 assertion.
+
+### Changed
+- Absensi hari ini di halaman Absensi dan dashboard memakai absensi terbuka terbaru (bukan hanya tanggal hari ini) agar Shift 3 semalam tetap dapat di-clock out.
+- Perhitungan keterlambatan memakai jam mulai shift masing-masing + `late_tolerance_min`; `attendance_date` mengikuti tanggal mulai shift.
+
 ## [1.6.0] - 2026-12-29
 
 ### Added
