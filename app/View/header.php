@@ -33,6 +33,9 @@ if ($headerUser !== null && $permissionService->userHas($headerUser, "leave.view
 if ($headerUser !== null && $permissionService->userHas($headerUser, "overtime.view")) {
     $leaveItems[] = ["href" => "/overtimes", "icon" => "clock", "label" => "Lembur", "show" => true];
 }
+if ($headerUser !== null && $permissionService->userHas($headerUser, "revision.view")) {
+    $leaveItems[] = ["href" => "/attendance-revisions", "icon" => "edit", "label" => "Revisi Absensi", "show" => true];
+}
 if ($headerUser !== null && $permissionService->userHas($headerUser, "payroll.view")) {
     $leaveItems[] = ["href" => "/payslips", "icon" => "receipt", "label" => "Slip Gaji", "show" => true];
 }

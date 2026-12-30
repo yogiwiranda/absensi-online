@@ -52,6 +52,29 @@ class PayrollPeriodRepository
         return $row === false ? null : PayrollPeriod::fromRow($row);
     }
 
+    public function hasFinalCoveringDate(string $date): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM payroll_periods
+             WHERE status = 'final' AND start_date <= ? AND end_date >= ?"
+        );
+        $stmt->execute([$date, $date]);
+
+        return (int) $stmt->fetchColumn() > 0;
+    }
+
+    public function findDraftCoveringDate(string $date): ?PayrollPeriod
+    {
+        $stmt = $this->pdo->prepare(
+            self::SELECT . " WHERE p.status = 'draft' AND p.start_date <= ? AND p.end_date >= ?
+             ORDER BY p.id DESC LIMIT 1"
+        );
+        $stmt->execute([$date, $date]);
+        $row = $stmt->fetch();
+
+        return $row === false ? null : PayrollPeriod::fromRow($row);
+    }
+
     public function create(string $startDate, string $endDate, int $generatedBy): PayrollPeriod
     {
         $stmt = $this->pdo->prepare(

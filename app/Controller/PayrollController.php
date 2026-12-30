@@ -66,6 +66,7 @@ class PayrollController
             "period" => $period,
             "slips" => $service->slipsForPeriod($period->id),
             "finalizeIssues" => $period->status === "draft" ? $service->finalizeIssues($period) : [],
+            "canViewRevisions" => (new PermissionService($pdo))->userHas($user, "revision.view"),
         ]);
     }
 

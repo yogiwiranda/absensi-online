@@ -16,6 +16,9 @@ if (!empty($canViewLeaves)) {
 if (!empty($canViewOvertimes)) {
     $tiles[] = ["href" => "/overtimes", "icon" => "clock", "label" => "Lembur", "badge" => $badgeFor("overtimes")];
 }
+if (!empty($canViewRevisions)) {
+    $tiles[] = ["href" => "/attendance-revisions", "icon" => "edit", "label" => "Revisi", "badge" => $badgeFor("revisions")];
+}
 if (!empty($canViewPayslips)) {
     $tiles[] = ["href" => "/payslips", "icon" => "receipt", "label" => "Slip Gaji", "badge" => $badgeFor("payslips")];
 }

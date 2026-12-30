@@ -53,6 +53,12 @@ class EmployeeRepository
         return $row === false ? null : Employee::fromRow($row);
     }
 
+    public function lockById(int $id): void
+    {
+        $stmt = $this->pdo->prepare("SELECT id FROM employees WHERE id = ? FOR UPDATE");
+        $stmt->execute([$id]);
+    }
+
     public function findByUserId(int $userId): ?Employee
     {
         $stmt = $this->pdo->prepare(self::SELECT . " WHERE e.user_id = ?");

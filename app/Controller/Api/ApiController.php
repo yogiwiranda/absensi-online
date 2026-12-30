@@ -9,6 +9,7 @@ use Programmerkeren\AbsensiOnline\App\View;
 use Programmerkeren\AbsensiOnline\Config\Database;
 use Programmerkeren\AbsensiOnline\Domain\ApiClient;
 use Programmerkeren\AbsensiOnline\Domain\Attendance;
+use Programmerkeren\AbsensiOnline\Domain\AttendanceRevision;
 use Programmerkeren\AbsensiOnline\Domain\DailyPayslip;
 use Programmerkeren\AbsensiOnline\Domain\DailyWage;
 use Programmerkeren\AbsensiOnline\Domain\Employee;
@@ -173,6 +174,32 @@ abstract class ApiController
             "clock_out_distance_m" => $attendance->clockOutDistanceM,
             "status" => $attendance->status,
             "notes" => $attendance->notes,
+        ];
+    }
+
+    protected function attendanceRevision(AttendanceRevision $revision): array
+    {
+        return [
+            "id" => $revision->id,
+            "employee_id" => $revision->employeeId,
+            "employee_name" => $revision->employeeName,
+            "employee_nip" => $revision->employeeNip,
+            "attendance_id" => $revision->attendanceId,
+            "attendance_date" => $revision->attendanceDate,
+            "shift" => $revision->shift,
+            "clock_in_at" => $revision->clockInAt,
+            "clock_out_at" => $revision->clockOutAt,
+            "previous_clock_in_at" => $revision->previousClockInAt,
+            "previous_clock_out_at" => $revision->previousClockOutAt,
+            "previous_shift" => $revision->previousShift,
+            "previous_status" => $revision->previousStatus,
+            "reason" => $revision->reason,
+            "status" => $revision->status,
+            "reviewed_by" => $revision->reviewedBy,
+            "reviewer_name" => $revision->reviewerName,
+            "reviewed_at" => $revision->reviewedAt,
+            "review_note" => $revision->reviewNote,
+            "created_at" => $revision->createdAt,
         ];
     }
 

@@ -2,12 +2,12 @@
   "openapi": "3.1.2",
   "info": {
     "title": "Absensi Online API",
-    "version": "1.2.2",
+    "version": "1.3.0",
     "license": {
       "name": "Proprietary",
       "identifier": "UNLICENSED"
     },
-    "description": "REST API v1 untuk aplikasi Absensi Online (absensi online karyawan berbasis mobile: clock in/out dengan foto kamera (web) dan GPS radius kantor, master karyawan & upah harian, penggajian & slip gaji, pengajuan cuti/izin/sakit & lembur).\n\n### Autentikasi\nSemua endpoint membutuhkan header `X-API-Key` berisi API key (prefix `absk_` + 64 hex) yang dibuat admin di menu **API Client** (`/api-clients`). Key hanya ditampilkan sekali saat dibuat dan disimpan server sebagai hash SHA-256.\n\nHak efektif sebuah request adalah **irisan** antara `scopes` yang diberikan ke API client dan hak akses pemilik client (user yang membuatnya). Jika pemilik kehilangan sebuah permission, endpoint terkait otomatis ditolak (403).\n\n### Format respons\nSukses: `{ \"success\": true, \"message\": \"...\", \"data\": ... }`.\nGagal (validasi / 404 / 403 dari controller): `{ \"success\": false, \"message\": \"...\" }`.\nGagal autentikasi/otorisasi middleware API: `{ \"error\": \"...\" }` (401/403).\n\n### Cakupan data (row-level)\nRole `user` hanya dapat melihat data miliknya sendiri (absensi, pengajuan cuti/lembur, slip gaji milik karyawan yang tertaut ke akunnya). Mengakses slip karyawan lain akan menghasilkan 403. Khusus slip gaji, pengguna non-manager (tidak memiliki `payroll.generate` maupun `payroll.print`) hanya dapat melihat/mengakses slip dari periode berstatus `final`; periode/slip `draft` tidak muncul di daftar dan akses langsung menghasilkan 403. Pengguna dengan `payroll.generate`/`payroll.print` tetap dapat melihat semua status. Endpoint clock-in/clock-out dan pembuatan cuti/lembur memakai karyawan yang tertaut ke pemilik API key.\n\n### Catatan verifikasi\n- `photo`: data URL base64 gambar (`data:image/jpeg;base64,...`, maks 2 MB, JPEG/PNG/WEBP), opsional di API; di aplikasi web foto selalu diambil dari kamera dan wajib. Server menyimpan foto sebagai WebP (maks 1280 px, kualitas 80, fallback JPEG bila WebP tidak tersedia); foto lama tetap format aslinya. Foto absensi berumur lebih dari 90 hari dapat diarsipkan otomatis ke Backblaze B2 (file lokal dihapus setelah upload terverifikasi) dan tetap dapat dibuka lewat aplikasi.\n- `lat`/`lng`: koordinat GPS; server menghitung haversine ke titik kantor dan menolak bila jarak > `attendance_radius_m` (default 100 m). Verifikasi selalu dihitung di server.\n- Field lama `descriptor` diabaikan.\n- Tanggal memakai format `YYYY-MM-DD`, waktu `HH:MM` (WIB / Asia/Jakarta)."
+    "description": "REST API v1 untuk aplikasi Absensi Online (absensi online karyawan berbasis mobile: clock in/out dengan foto kamera (web) dan GPS radius kantor, master karyawan & upah harian, penggajian & slip gaji, pengajuan cuti/izin/sakit, lembur & revisi absensi).\n\n### Autentikasi\nSemua endpoint membutuhkan header `X-API-Key` berisi API key (prefix `absk_` + 64 hex) yang dibuat admin di menu **API Client** (`/api-clients`). Key hanya ditampilkan sekali saat dibuat dan disimpan server sebagai hash SHA-256.\n\nHak efektif sebuah request adalah **irisan** antara `scopes` yang diberikan ke API client dan hak akses pemilik client (user yang membuatnya). Jika pemilik kehilangan sebuah permission, endpoint terkait otomatis ditolak (403).\n\n### Format respons\nSukses: `{ \"success\": true, \"message\": \"...\", \"data\": ... }`.\nGagal (validasi / 404 / 403 dari controller): `{ \"success\": false, \"message\": \"...\" }`.\nGagal autentikasi/otorisasi middleware API: `{ \"error\": \"...\" }` (401/403).\n\n### Cakupan data (row-level)\nRole `user` hanya dapat melihat data miliknya sendiri (absensi, pengajuan cuti/lembur, revisi absensi, slip gaji milik karyawan yang tertaut ke akunnya). Mengakses slip karyawan lain akan menghasilkan 403. Khusus slip gaji, pengguna non-manager (tidak memiliki `payroll.generate` maupun `payroll.print`) hanya dapat melihat/mengakses slip dari periode berstatus `final`; periode/slip `draft` tidak muncul di daftar dan akses langsung menghasilkan 403. Pengguna dengan `payroll.generate`/`payroll.print` tetap dapat melihat semua status. Endpoint clock-in/clock-out, pembuatan cuti/lembur, dan pembuatan revisi absensi memakai karyawan yang tertaut ke pemilik API key. Pengguna dengan `revision.approve` dapat melihat semua pengajuan revisi dan memprosesnya (tidak boleh memproses pengajuan milik sendiri); non-approver hanya melihat pengajuan miliknya.\n\n### Catatan verifikasi\n- `photo`: data URL base64 gambar (`data:image/jpeg;base64,...`, maks 2 MB, JPEG/PNG/WEBP), opsional di API; di aplikasi web foto selalu diambil dari kamera dan wajib. Server menyimpan foto sebagai WebP (maks 1280 px, kualitas 80, fallback JPEG bila WebP tidak tersedia); foto lama tetap format aslinya. Foto absensi berumur lebih dari 90 hari dapat diarsipkan otomatis ke Backblaze B2 (file lokal dihapus setelah upload terverifikasi) dan tetap dapat dibuka lewat aplikasi.\n- `lat`/`lng`: koordinat GPS; server menghitung haversine ke titik kantor dan menolak bila jarak > `attendance_radius_m` (default 100 m). Verifikasi selalu dihitung di server.\n- Field lama `descriptor` diabaikan.\n- Revisi absensi: karyawan mengajukan koreksi dengan `shift`, `clock_in_at`, `clock_out_at` (keduanya wajib, format `YYYY-MM-DD HH:MM[:SS]` atau `YYYY-MM-DDTHH:MM`, WIB; pulang > masuk, durasi maks 24 jam, tidak di masa depan), dan `reason` wajib (maks 500 karakter). Tanggal absensi dihitung server dari shift dan jam masuk. Ditolak bila tanggal tercakup periode payroll `final`, absensi berstatus cuti/izin/sakit, atau masih ada revisi `pending` untuk tanggal yang sama. Approve mengisi/memperbarui absensi (tanpa menghapus foto/GPS) dan menghitung ulang status `hadir`/`terlambat`; periode payroll `draft` perlu di-generate ulang sebelum finalisasi.\n- Tanggal memakai format `YYYY-MM-DD`, waktu `HH:MM` (WIB / Asia/Jakarta), waktu tanggal+jam memakai `YYYY-MM-DD HH:MM:SS`."
   },
   "servers": [
     {
@@ -48,6 +48,10 @@
     {
       "name": "Lembur",
       "description": "Pengajuan lembur dan persetujuan admin."
+    },
+    {
+      "name": "Revisi Absensi",
+      "description": "Pengajuan revisi absensi (lupa clock in/out atau salah waktu) dan persetujuan admin."
     },
     {
       "name": "Penggajian",
@@ -728,6 +732,155 @@
         }
       }
     },
+    "/api/v1/attendance-revisions": {
+      "get": {
+        "operationId": "listAttendanceRevisions",
+        "tags": ["Revisi Absensi"],
+        "summary": "Daftar pengajuan revisi absensi",
+        "description": "Butuh permission `revision.view`. Pemilik dengan `revision.approve` melihat semua pengajuan; pengguna lain hanya miliknya sendiri.",
+        "parameters": [
+          { "$ref": "#/components/parameters/Status" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar pengajuan revisi absensi",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "data": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/AttendanceRevision" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      },
+      "post": {
+        "operationId": "createAttendanceRevision",
+        "tags": ["Revisi Absensi"],
+        "summary": "Ajukan revisi absensi",
+        "description": "Butuh permission `revision.create` dan akun tertaut ke data karyawan (hanya untuk diri sendiri). Kedua jam wajib diisi; `clock_out_at` harus setelah `clock_in_at`, durasi maksimal 24 jam, dan tidak boleh di masa depan (WIB). `attendance_date` dihitung server dari `clock_in_at` dan `shift` (Shift 3 yang masuk sebelum 12:00 WIB memakai tanggal mulai shift kemarin). Ditolak bila tanggal sudah masuk periode payroll final, absensi berstatus cuti/izin/sakit, atau masih ada pengajuan revisi pending untuk tanggal yang sama. Status awal `pending`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AttendanceRevisionInput" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pengajuan revisi absensi berhasil dibuat",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/AttendanceRevision" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" },
+          "422": { "$ref": "#/components/responses/Unprocessable" }
+        }
+      }
+    },
+    "/api/v1/attendance-revisions/{id}/approve": {
+      "parameters": [
+        { "$ref": "#/components/parameters/Id" }
+      ],
+      "post": {
+        "operationId": "approveAttendanceRevision",
+        "tags": ["Revisi Absensi"],
+        "summary": "Setujui pengajuan revisi absensi",
+        "description": "Butuh permission `revision.approve`. Tidak boleh menyetujui pengajuan milik sendiri. Dalam transaksi: lock pengajuan & karyawan, validasi ulang (tidak final, bukan cuti/izin/sakit), isi `previous_*`, lalu buat/ubah baris absensi tanggal tersebut dengan status `hadir`/`terlambat`; foto & GPS lama dipertahankan. Pengajuan disimpan sebagai `approved`. Bila tanggal tercakup periode payroll draft, generate ulang periode agar slip memakai data terbaru.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/NoteInput" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pengajuan revisi absensi disetujui",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/AttendanceRevision" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
+    "/api/v1/attendance-revisions/{id}/reject": {
+      "parameters": [
+        { "$ref": "#/components/parameters/Id" }
+      ],
+      "post": {
+        "operationId": "rejectAttendanceRevision",
+        "tags": ["Revisi Absensi"],
+        "summary": "Tolak pengajuan revisi absensi",
+        "description": "Butuh permission `revision.approve`. Tidak mengubah data absensi. Setelah ditolak, karyawan dapat mengajukan revisi baru untuk tanggal yang sama.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/NoteInput" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Pengajuan revisi absensi ditolak",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["success", "data"],
+                  "properties": {
+                    "success": { "type": "boolean", "const": true },
+                    "message": { "type": "string" },
+                    "data": { "$ref": "#/components/schemas/AttendanceRevision" }
+                  }
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "403": { "$ref": "#/components/responses/Forbidden" }
+        }
+      }
+    },
     "/api/v1/payroll/periods": {
       "get": {
         "operationId": "listPayrollPeriods",
@@ -1095,6 +1248,29 @@
           "reason": { "type": "string", "maxLength": 500 }
         }
       },
+      "AttendanceRevisionInput": {
+        "type": "object",
+        "required": ["clock_in_at", "clock_out_at", "reason"],
+        "properties": {
+          "shift": {
+            "type": "string",
+            "enum": ["non_shift", "shift_1", "shift_2", "shift_3", "wfa"],
+            "default": "non_shift",
+            "description": "Shift kerja (opsional, default `non_shift`)."
+          },
+          "clock_in_at": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}(:\\d{2})?$",
+            "description": "Jam masuk final (WIB), format `YYYY-MM-DD HH:MM` atau `YYYY-MM-DD HH:MM:SS` (pemisah `T` juga diterima). Wajib."
+          },
+          "clock_out_at": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}(:\\d{2})?$",
+            "description": "Jam pulang final (WIB), harus setelah `clock_in_at`, durasi maksimal 24 jam, dan tidak boleh di masa depan. Wajib."
+          },
+          "reason": { "type": "string", "minLength": 1, "maxLength": 500, "description": "Alasan revisi (wajib, maks 500 karakter)." }
+        }
+      },
       "OvertimeInput": {
         "type": "object",
         "required": ["overtime_date", "start_time", "end_time", "description"],
@@ -1303,6 +1479,32 @@
           "description": { "type": "string" },
           "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
           "reviewed_by": { "type": ["integer", "null"] },
+          "reviewed_at": { "type": ["string", "null"] },
+          "review_note": { "type": ["string", "null"] },
+          "created_at": { "type": ["string", "null"] }
+        }
+      },
+      "AttendanceRevision": {
+        "type": "object",
+        "required": ["id", "employee_id", "attendance_date", "shift", "clock_in_at", "clock_out_at", "reason", "status"],
+        "properties": {
+          "id": { "type": "integer" },
+          "employee_id": { "type": "integer" },
+          "employee_name": { "type": ["string", "null"] },
+          "employee_nip": { "type": ["string", "null"] },
+          "attendance_id": { "type": ["integer", "null"], "description": "ID baris absensi target (terisi setelah approved)." },
+          "attendance_date": { "type": "string", "format": "date" },
+          "shift": { "type": "string", "enum": ["non_shift", "shift_1", "shift_2", "shift_3", "wfa"] },
+          "clock_in_at": { "type": "string", "description": "Jam masuk final yang diusulkan (YYYY-MM-DD HH:MM:SS)." },
+          "clock_out_at": { "type": "string", "description": "Jam pulang final yang diusulkan (YYYY-MM-DD HH:MM:SS)." },
+          "previous_clock_in_at": { "type": ["string", "null"] },
+          "previous_clock_out_at": { "type": ["string", "null"] },
+          "previous_shift": { "type": ["string", "null"] },
+          "previous_status": { "type": ["string", "null"] },
+          "reason": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+          "reviewed_by": { "type": ["integer", "null"] },
+          "reviewer_name": { "type": ["string", "null"] },
           "reviewed_at": { "type": ["string", "null"] },
           "review_note": { "type": ["string", "null"] },
           "created_at": { "type": ["string", "null"] }

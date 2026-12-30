@@ -26,6 +26,11 @@ $finalizeIssues = $finalizeIssues ?? [];
             <a class="btn btn-secondary btn-sm" href="/payroll/<?= (int) $period->id ?>/pdf"><?= absIcon("print", "h-3.5 w-3.5") ?> Cetak Semua (PDF)</a>
         <?php endif; ?>
         <?php if ($period->status === "draft"): ?>
+            <form method="post" action="/payroll/generate" class="inline">
+                <input type="hidden" name="start_date" value="<?= e($period->startDate) ?>">
+                <input type="hidden" name="end_date" value="<?= e($period->endDate) ?>">
+                <button type="submit" class="btn btn-secondary btn-sm" data-confirm="Generate ulang periode draft ini? Seluruh slip draft akan dihitung ulang."><?= absIcon("refresh", "h-3.5 w-3.5") ?> Generate Ulang Draft</button>
+            </form>
             <form method="post" action="/payroll/<?= (int) $period->id ?>/finalize" class="inline">
                 <button type="submit" class="btn btn-primary btn-sm"<?= $finalizeIssues !== [] ? " disabled" : "" ?> data-confirm="Tandai periode ini FINAL? Setelah final, periode tidak dapat di-generate ulang."><?= absIcon("check", "h-3.5 w-3.5") ?> Finalkan</button>
             </form>
@@ -42,7 +47,7 @@ $finalizeIssues = $finalizeIssues ?? [];
                 <li><?= e($issue) ?></li>
             <?php endforeach; ?>
         </ul>
-        <p class="mt-2">Lengkapi clock out seluruh absensi berbayar, lalu generate ulang periode draft sebelum finalisasi.</p>
+        <p class="mt-2">Lengkapi clock in/clock out seluruh absensi berbayar<?php if (!empty($canViewRevisions)): ?> (atau minta karyawan mengajukan <a class="font-semibold underline" href="/attendance-revisions">Revisi Absensi</a>)<?php endif; ?>, lalu generate ulang periode draft sebelum finalisasi.</p>
     </section>
 <?php endif; ?>
 

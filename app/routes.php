@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Programmerkeren\AbsensiOnline\App\Router;
 use Programmerkeren\AbsensiOnline\Controller\ApiClientController;
 use Programmerkeren\AbsensiOnline\Controller\Api\AttendanceController as ApiAttendanceController;
+use Programmerkeren\AbsensiOnline\Controller\Api\AttendanceRevisionController as ApiAttendanceRevisionController;
 use Programmerkeren\AbsensiOnline\Controller\Api\DashboardController as ApiDashboardController;
 use Programmerkeren\AbsensiOnline\Controller\Api\EmployeeController as ApiEmployeeController;
 use Programmerkeren\AbsensiOnline\Controller\Api\LeaveController as ApiLeaveController;
@@ -13,6 +14,7 @@ use Programmerkeren\AbsensiOnline\Controller\Api\OvertimeController as ApiOverti
 use Programmerkeren\AbsensiOnline\Controller\Api\PayrollController as ApiPayrollController;
 use Programmerkeren\AbsensiOnline\Controller\Api\WageController as ApiWageController;
 use Programmerkeren\AbsensiOnline\Controller\AttendanceController;
+use Programmerkeren\AbsensiOnline\Controller\AttendanceRevisionController;
 use Programmerkeren\AbsensiOnline\Controller\BackupController;
 use Programmerkeren\AbsensiOnline\Controller\DocsController;
 use Programmerkeren\AbsensiOnline\Controller\DivisionController;
@@ -106,6 +108,13 @@ Router::post("/overtimes", [OvertimeController::class, "store"], [MustLogin::cla
 Router::post("/overtimes/(\d+)/approve", [OvertimeController::class, "approve"], [MustLogin::class, [MustPermission::class, "overtime.approve"]]);
 Router::post("/overtimes/(\d+)/reject", [OvertimeController::class, "reject"], [MustLogin::class, [MustPermission::class, "overtime.approve"]]);
 
+// ---------- Revisi Absensi ----------
+Router::get("/attendance-revisions", [AttendanceRevisionController::class, "index"], [MustLogin::class, [MustPermission::class, "revision.view"]]);
+Router::get("/attendance-revisions/create", [AttendanceRevisionController::class, "create"], [MustLogin::class, [MustPermission::class, "revision.create"]]);
+Router::post("/attendance-revisions", [AttendanceRevisionController::class, "store"], [MustLogin::class, [MustPermission::class, "revision.create"]]);
+Router::post("/attendance-revisions/(\d+)/approve", [AttendanceRevisionController::class, "approve"], [MustLogin::class, [MustPermission::class, "revision.approve"]]);
+Router::post("/attendance-revisions/(\d+)/reject", [AttendanceRevisionController::class, "reject"], [MustLogin::class, [MustPermission::class, "revision.approve"]]);
+
 // ---------- Laporan ----------
 Router::get("/reports", [ReportController::class, "index"], [MustLogin::class, [MustPermission::class, "report.view"]]);
 Router::get("/reports/export", [ReportController::class, "export"], [MustLogin::class, [MustPermission::class, "report.export"]]);
@@ -170,6 +179,11 @@ Router::get("/api/v1/overtimes", [ApiOvertimeController::class, "index"], [[ApiA
 Router::post("/api/v1/overtimes", [ApiOvertimeController::class, "store"], [[ApiAuth::class, "overtime.create"]]);
 Router::post("/api/v1/overtimes/(\d+)/approve", [ApiOvertimeController::class, "approve"], [[ApiAuth::class, "overtime.approve"]]);
 Router::post("/api/v1/overtimes/(\d+)/reject", [ApiOvertimeController::class, "reject"], [[ApiAuth::class, "overtime.approve"]]);
+
+Router::get("/api/v1/attendance-revisions", [ApiAttendanceRevisionController::class, "index"], [[ApiAuth::class, "revision.view"]]);
+Router::post("/api/v1/attendance-revisions", [ApiAttendanceRevisionController::class, "store"], [[ApiAuth::class, "revision.create"]]);
+Router::post("/api/v1/attendance-revisions/(\d+)/approve", [ApiAttendanceRevisionController::class, "approve"], [[ApiAuth::class, "revision.approve"]]);
+Router::post("/api/v1/attendance-revisions/(\d+)/reject", [ApiAttendanceRevisionController::class, "reject"], [[ApiAuth::class, "revision.approve"]]);
 
 Router::get("/api/v1/payroll/periods", [ApiPayrollController::class, "periods"], [[ApiAuth::class, "payroll.view"]]);
 Router::post("/api/v1/payroll/generate", [ApiPayrollController::class, "generate"], [[ApiAuth::class, "payroll.generate"]]);

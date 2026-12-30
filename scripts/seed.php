@@ -224,6 +224,35 @@ if (!function_exists("migrateSchema")) {
                 CONSTRAINT fk_attendances_employee FOREIGN KEY (employee_id) REFERENCES employees (id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
 
+            "CREATE TABLE IF NOT EXISTS attendance_revisions (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                employee_id INT UNSIGNED NOT NULL,
+                attendance_id INT UNSIGNED NULL,
+                attendance_date DATE NOT NULL,
+                shift VARCHAR(20) NOT NULL DEFAULT 'non_shift',
+                clock_in_at DATETIME NOT NULL,
+                clock_out_at DATETIME NOT NULL,
+                previous_clock_in_at DATETIME NULL,
+                previous_clock_out_at DATETIME NULL,
+                previous_shift VARCHAR(20) NULL,
+                previous_status VARCHAR(20) NULL,
+                reason VARCHAR(500) NOT NULL,
+                status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+                reviewed_by INT UNSIGNED NULL,
+                reviewed_at DATETIME NULL,
+                review_note VARCHAR(500) NULL,
+                result_seen_at DATETIME NULL,
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (id),
+                KEY idx_attendance_revisions_employee_date (employee_id, attendance_date),
+                KEY idx_attendance_revisions_status (status),
+                KEY idx_attendance_revisions_attendance (attendance_id),
+                CONSTRAINT fk_attendance_revisions_employee FOREIGN KEY (employee_id) REFERENCES employees (id) ON DELETE CASCADE,
+                CONSTRAINT fk_attendance_revisions_attendance FOREIGN KEY (attendance_id) REFERENCES attendances (id) ON DELETE SET NULL,
+                CONSTRAINT fk_attendance_revisions_reviewer FOREIGN KEY (reviewed_by) REFERENCES users (id) ON DELETE SET NULL
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci",
+
             "CREATE TABLE IF NOT EXISTS leave_requests (
                 id INT UNSIGNED NOT NULL AUTO_INCREMENT,
                 employee_id INT UNSIGNED NOT NULL,

@@ -114,6 +114,8 @@ class AttendanceController
             "employees" => $employees,
             "shiftOptions" => $shiftOptions,
             "isAdminView" => $isAdminView,
+            "canCreateRevision" => $permissions->userHas($user, "revision.create"),
+            "ownEmployeeId" => $ownEmployee?->id,
             "filters" => [
                 "from" => $from,
                 "to" => $to,

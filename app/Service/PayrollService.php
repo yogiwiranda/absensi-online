@@ -97,6 +97,7 @@ class PayrollService
         $totalDaysPresent = 0;
         $incompleteSnapshots = [];
         $employeeIds = [];
+        $snapshotsByEmployee = [];
 
         foreach ($slips as $slip) {
             $employeeIds[] = $slip->employeeId;
@@ -106,6 +107,7 @@ class PayrollService
             if (!is_array($days)) {
                 continue;
             }
+            $snapshotsByEmployee[$slip->employeeId] = $days;
 
             foreach ($days as $day) {
                 if (!is_array($day) || !in_array((string) ($day["status"] ?? ""), self::PAID_STATUSES, true)) {
@@ -141,6 +143,72 @@ class PayrollService
             );
             $issues[] = "Masih ada " . count($incomplete) . " absensi hadir/terlambat yang belum lengkap clock in/clock out: "
                 . $this->summarizeItems($items) . ".";
+        }
+
+        $paidByEmployee = [];
+        foreach ($this->attendances->findPaidForEmployeesInRange($employeeIds, $period->startDate, $period->endDate) as $attendance) {
+            $paidByEmployee[$attendance->employeeId][$attendance->attendanceDate] = $attendance;
+        }
+
+        $staleItems = [];
+        foreach ($slips as $slip) {
+            $snapshotPaid = [];
+            $snapshotComplete = [];
+            foreach ($snapshotsByEmployee[$slip->employeeId] ?? [] as $day) {
+                if (!is_array($day) || !in_array((string) ($day["status"] ?? ""), self::PAID_STATUSES, true)) {
+                    continue;
+                }
+                $date = (string) ($day["date"] ?? "");
+                if ($date === "") {
+                    continue;
+                }
+                $snapshotPaid[$date] = $day;
+                $snapIn = trim((string) ($day["clock_in"] ?? ""));
+                $snapOut = trim((string) ($day["clock_out"] ?? ""));
+                if ($snapIn !== "" && $snapOut !== "") {
+                    $snapshotComplete[$date] = $day;
+                }
+            }
+
+            $livePaid = $paidByEmployee[$slip->employeeId] ?? [];
+            foreach ($snapshotPaid as $date => $day) {
+                if (!isset($livePaid[$date])) {
+                    $staleItems[] = $slip->employeeName . " (" . $date . ")";
+                    continue;
+                }
+                $live = $livePaid[$date];
+                $liveIn = trim((string) ($live->clockInAt ?? ""));
+                $liveOut = trim((string) ($live->clockOutAt ?? ""));
+                if ($liveIn === "" || $liveOut === "" || !isset($snapshotComplete[$date])) {
+                    continue;
+                }
+                $snap = $snapshotComplete[$date];
+                if (
+                    trim((string) ($snap["clock_in"] ?? "")) !== $liveIn
+                    || trim((string) ($snap["clock_out"] ?? "")) !== $liveOut
+                    || (string) ($snap["status"] ?? "") !== $live->status
+                ) {
+                    $staleItems[] = $slip->employeeName . " (" . $date . ")";
+                }
+            }
+
+            foreach ($livePaid as $date => $live) {
+                if (isset($snapshotPaid[$date])) {
+                    continue;
+                }
+                $liveIn = trim((string) ($live->clockInAt ?? ""));
+                $liveOut = trim((string) ($live->clockOutAt ?? ""));
+                if ($liveIn !== "" && $liveOut !== "") {
+                    $staleItems[] = $slip->employeeName . " (" . $date . ")";
+                }
+            }
+        }
+
+        if ($staleItems !== []) {
+            $staleItems = array_values(array_unique($staleItems));
+            $issues[] = "Data absensi terbaru berbeda dari slip draft untuk " . count($staleItems) . " hari: "
+                . $this->summarizeItems($staleItems)
+                . ". Generate ulang periode draft sebelum finalisasi.";
         }
 
         return $issues;
