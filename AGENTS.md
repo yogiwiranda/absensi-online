@@ -161,30 +161,35 @@ Tabel: `users` (`email` UNIQUE VARCHAR 254, role `superadmin/admin/user`, `is_ac
 
 ## Work State
 
-**Rilis v1.7.0 selesai (2026-12-29).** Fitur issue #23 terimplementasi & teruji: pilihan **shift kerja**
-(`non_shift`, `shift_1` 06:00–15:00, `shift_2` 14:00–23:00, `shift_3` 22:00–07:00 lintas hari, `wfa`)
-pada absensi web (wajib dipilih saat clock in) dan API (opsional default `non_shift`). Kolom baru
-`attendances.shift` (migrasi idempotent via `ensureColumn`; data lama otomatis `non_shift`), setting
-`work_end_time` default `17:00` di `/permissions`, Shift 3 dini hari (< 12:00 WIB) memakai tanggal mulai
-shift kemarin, clock out mencari absensi terbuka terbaru (maks 36 jam), WFA bebas radius (foto & GPS tetap
-wajib di web dan jarak tetap dicatat), pulang cepat Non Shift/Shift 1–3 wajib alasan (maks 180 karakter)
-yang dicatat di `notes` (`Pulang cepat (HH:MM): alasan`) tanpa mengubah status, filter & badge shift di
-riwayat, badge shift di dashboard/absensi, `early_out_reason` di API, OpenAPI + diagram logika bisnis +
-README diperbarui. Verifikasi: `php -l` 0 error; **PHPUnit lulus 242 test, 1400 assertion**; OpenAPI
-Redocly valid (0 error/0 warning); smoke HTTP mode test `GET /login` 200, `GET /favicon` 200
-`image/svg+xml`, `GET /api/v1/attendances` tanpa key 401; `GET /openapi` diuji via `AttendanceShiftTest`
-(spec memuat field `shift`/`early_out_reason`).
-Workflow GitHub: issue #23 → branch `feat/shift-wfa-absensi` → PR #24 → merge squash `d7126b7` di `main`
-→ branch lokal/remote dihapus → bump `APP_VERSION` 1.7.0 + CHANGELOG + tag/release `v1.7.0`.
-**Build deploy terverifikasi:** `php scripts/build-deploy.php` → `Desktop/absensi-online-v1.7.0-deploy.zip`
-(1.378 file, 6.592.462 byte, 0 BOM tersisa, semua self-verify lulus).
+**Rilis v1.8.0 selesai (2026-12-30).** Fitur issue #25 terimplementasi & teruji: **pengajuan revisi absensi**
+untuk koreksi jam masuk/pulang (lupa clock in/out atau salah waktu) di web (`/attendance-revisions`,
+`/attendance-revisions/create`, approve/reject) dan API v1 (`/api/v1/attendance-revisions` + approve/reject).
+Tabel baru `attendance_revisions` (migrasi idempotent; tanpa UNIQUE tanggal, pending ganda dicegah service),
+permission baru `revision.view`/`revision.create`/`revision.approve` (default user view+create, admin
+ketiganya, superadmin `*`; total 26). Form revisi wajib shift, kedua jam final, dan alasan (maks 500);
+tanggal dihitung server via aturan Shift 3 dini hari; ditolak untuk tanggal periode payroll `final`,
+absensi cuti/izin/sakit, atau pending lain. Approve transaksional (self-approval ditolak) memperbarui baris
+(`shift`/jam/status/`notes` penanda `Revisi #<id>`) atau membuat baris baru tanpa foto/GPS, menyimpan
+snapshot `previous_*`, tanpa menyentuh foto/GPS/jarak/`cloud_at`; reject tidak mengubah absensi. Badge
+dashboard tile Revisi Absensi (pending approver / hasil belum dilihat karyawan), mark-as-read web
+non-approver (API tidak), shortcut Ajukan Revisi di riwayat absensi, tombol **Generate Ulang Draft** di
+halaman payroll. Finalisasi payroll kini menolak snapshot draft basi terhadap absensi terbaru hari berbayar/
+jam/status (pesan minta generate ulang draft; revisi periode draft tidak auto-regenerate). OpenAPI 1.3.0,
+README, AGENTS, dan diagram logika bisnis diperbarui. Verifikasi: `php -l` 0 error; **PHPUnit lulus 249 test,
+1562 assertion**; OpenAPI Redocly valid (0 error/0 warning); smoke HTTP mode test `GET /login` 200,
+`GET /favicon` 200 `image/svg+xml`, `GET /api/v1/attendances` tanpa key 401; `GET /openapi` diuji via
+`AttendanceRevisionTest` (spec memuat path revisi).
+Workflow GitHub: issue #25 → branch `feat/revisi-absensi` → PR #26 → merge squash `eaf017e` di `main`
+→ branch lokal/remote dihapus → bump `APP_VERSION` 1.8.0 + CHANGELOG + tag/release `v1.8.0`.
+**Build deploy terverifikasi:** `php scripts/build-deploy.php` → `Desktop/absensi-online-v1.8.0-deploy.zip`
+(1.385 file, 6.607.725 byte, 0 BOM tersisa, semua self-verify lulus).
 
 ## Next Move (opsional / menunggu keputusan user):
 
-- Operasional hosting mengikuti `PANDUAN-DEPLOY-HOSTING.md` (ekstrak zip v1.7.0 ke `htdocs`, isi `.env`
-  termasuk kredensial B2 bila arsip foto diaktifkan, buka domain — boot menjalankan migrasi + seed + backfill
-  karyawan otomatis; login `admin@local.com`/`admin123`, ganti password, atur koordinat/radius/serta jam
-  masuk & jam pulang Non Shift, aktifkan HTTPS untuk kamera/GPS, lalu aktifkan arsip foto di menu Backup
-  setelah Tes Koneksi B2 sukses).
+- Operasional hosting mengikuti `PANDUAN-DEPLOY-HOSTING.md` (ekstrak zip v1.8.0 ke `htdocs`, isi `.env`
+  termasuk kredensial B2 bila arsip foto diaktifkan, buka domain — boot menjalankan migrasi tabel
+  `attendance_revisions` + seed permission baru + backfill karyawan otomatis; login
+  `admin@local.com`/`admin123`, ganti password, atur koordinat/radius/serta jam masuk & jam pulang Non Shift,
+  aktifkan HTTPS untuk kamera/GPS, lalu aktifkan arsip foto di menu Backup setelah Tes Koneksi B2 sukses).
 - Fitur lanjutan opsional: ekspor rekap Excel (PhpSpreadsheet sudah terpasang), dark mode, atau penyesuaian
   kebijakan cuti berbayar bila dibutuhkan.

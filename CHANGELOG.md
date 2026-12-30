@@ -4,6 +4,42 @@ Semua perubahan penting pada proyek ini didokumentasikan di file ini.
 Format mengikuti [Keep a Changelog](https://keepachangelog.com/id/1.1.0/)
 dan versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
+## [1.8.0] - 2026-12-30
+
+### Added
+- Fitur **revisi absensi** untuk koreksi jam masuk/pulang (mis. lupa clock in atau clock out):
+  karyawan mengajukan `shift`, `clock_in_at`, `clock_out_at` (kedua jam final wajib), dan alasan wajib
+  (maks. 500 karakter); tanggal absensi dihitung server mengikuti aturan tanggal mulai shift (Shift 3
+  dini hari memakai tanggal kemarin). Satu pengajuan `pending` per tanggal; ditolak bila tanggal masuk
+  periode payroll `final`, absensi berstatus cuti/izin/sakit, atau ada pengajuan pending lain.
+- Halaman web **Revisi Absensi** (`/attendance-revisions`, `/attendance-revisions/create`, approve/reject)
+  dengan filter status, perbandingan sebelum/sesudah, catatan review, dan shortcut **Ajukan Revisi** dari
+  riwayat absensi (prefill tanggal) serta menu Pengajuan.
+- Halaman review admin/superadmin: approve transaksional membuat baris absensi baru (tanpa foto/GPS) atau
+  memperbarui baris yang ada (shift, jam, status, catatan `Revisi #<id>`) dengan menyimpan snapshot
+  `previous_*` tanpa menghapus foto/GPS/jarak/waktu arsip cloud; status `hadir`/`terlambat` dihitung ulang
+  server. Reject tidak mengubah absensi. Pengajuan milik sendiri tidak dapat diproses sendiri.
+- Permission baru `revision.view`, `revision.create`, `revision.approve` (default `user`: view+create,
+  `admin`: ketiganya, `superadmin`: semua) yang diseed otomatis; total permission menjadi 26.
+- REST API v1: `GET/POST /api/v1/attendance-revisions` dan `POST /api/v1/attendance-revisions/{id}/approve|reject`
+  dengan scope data sesuai permission (non-approver hanya milik sendiri, API tidak menandai `result_seen_at`);
+  `absensi-openapi.json` diperbarui ke versi 1.3.0.
+- Badge dashboard **Revisi Absensi**: approver menghitung pengajuan `pending`, karyawan menghitung hasil
+  `approved`/`rejected` yang belum dilihat; pembukaan daftar oleh non-approver menandai `result_seen_at`.
+- Tombol **Generate Ulang Draft** (`POST /payroll/generate`) dan tautan ke revisi absensi pada halaman
+  detail periode payroll saat finalisasi terblokir.
+- Test baru `AttendanceRevisionTest` (validasi & derivasi Shift 3/final/cuti/pending, approve existing
+  mempertahankan foto/GPS/cloud, approve baris baru, self-approval/reject/resubmit, stale payroll draft +
+  regenerate + final, alur web/RBAC/badge/shortcut, API + OpenAPI).
+
+### Changed
+- Finalisasi payroll menolak snapshot slip `draft` yang basi terhadap absensi terbaru (hari berbayar
+  hilang/baru atau jam masuk/pulang/status berbeda) dan meminta generate ulang draft; revisi absensi pada
+  periode draft tidak otomatis meregenerasi slip.
+- Skema DB menambah tabel `attendance_revisions` (idempotent via `migrateSchema()`; tanpa perubahan kolom
+  tabel lain dan tanpa setting baru). `README.md`, `AGENTS.md`, dan `docs/logika-bisnis.puml` diperbarui.
+- Verifikasi rilis: `php -l` 0 error; PHPUnit lulus 249 test, 1562 assertion; OpenAPI Redocly 0 error/0 warning.
+
 ## [1.7.0] - 2026-12-29
 
 ### Added
