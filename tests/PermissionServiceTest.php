@@ -121,7 +121,7 @@ final class PermissionServiceTest extends TestCase
     public function testKeysForRole(): void
     {
         $all = $this->service->allKeys();
-        $this->assertCount(23, $all);
+        $this->assertCount(26, $all);
         $this->assertSame($all, $this->service->keysForRole("superadmin"));
         $this->assertEqualsCanonicalizing(PermissionService::DEFAULTS["admin"], $this->service->keysForRole("admin"));
         $this->assertEqualsCanonicalizing(PermissionService::DEFAULTS["user"], $this->service->keysForRole("user"));
@@ -146,7 +146,7 @@ final class PermissionServiceTest extends TestCase
         $this->service->saveRolePermissions("superadmin", []);
         $this->service->saveRolePermissions("role-aneh", ["dashboard.view"]);
         $this->assertSame($beforeAdmin, $this->service->keysForRole("admin"));
-        $this->assertCount(23, $this->service->keysForRole("superadmin"));
+        $this->assertCount(26, $this->service->keysForRole("superadmin"));
     }
 
     public function testEnsureSeededRestoresDefaultsForNewVersion(): void

@@ -5,7 +5,7 @@ declare(strict_types=1);
 $navItems = [
     ["href" => "/", "icon" => "home", "label" => "Beranda", "exact" => true],
     ["href" => "/attendance", "icon" => "camera", "label" => "Absensi", "match" => ["/attendance", "/attendances"]],
-    ["href" => "/leaves", "icon" => "calendar", "label" => "Pengajuan", "match" => ["/leaves", "/overtimes"]],
+    ["href" => "/leaves", "icon" => "calendar", "label" => "Pengajuan", "match" => ["/leaves", "/overtimes", "/attendance-revisions"]],
     ["href" => "/payslips", "icon" => "receipt", "label" => "Slip", "match" => ["/payslips", "/payroll"]],
     ["href" => "/profile", "icon" => "user", "label" => "Profil", "match" => ["/profile", "/password"]],
 ];

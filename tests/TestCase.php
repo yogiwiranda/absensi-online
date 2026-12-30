@@ -48,6 +48,7 @@ abstract class TestCase extends BaseTestCase
             "DELETE FROM payroll_periods",
             "DELETE FROM overtime_requests",
             "DELETE FROM leave_requests",
+            "DELETE FROM attendance_revisions",
             "DELETE FROM attendances",
             "DELETE FROM daily_wages",
             "DELETE FROM employees",

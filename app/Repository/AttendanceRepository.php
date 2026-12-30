@@ -105,6 +105,29 @@ class AttendanceRepository
         return array_map(static fn (array $row) => Attendance::fromRow($row), $stmt->fetchAll());
     }
 
+    /**
+     * @param int[] $employeeIds
+     * @return Attendance[]
+     */
+    public function findPaidForEmployeesInRange(array $employeeIds, string $from, string $to): array
+    {
+        $employeeIds = array_values(array_unique(array_map("intval", $employeeIds)));
+        if ($employeeIds === []) {
+            return [];
+        }
+
+        $placeholders = implode(",", array_fill(0, count($employeeIds), "?"));
+        $stmt = $this->pdo->prepare(
+            self::SELECT . " WHERE a.employee_id IN (" . $placeholders . ")
+                AND a.attendance_date BETWEEN ? AND ?
+                AND a.status IN ('hadir', 'terlambat')
+                ORDER BY a.employee_id ASC, a.attendance_date ASC"
+        );
+        $stmt->execute([...$employeeIds, $from, $to]);
+
+        return array_map(static fn (array $row) => Attendance::fromRow($row), $stmt->fetchAll());
+    }
+
     /** @return Attendance[] */
     public function findAll(?int $employeeId = null, ?string $from = null, ?string $to = null, ?string $status = null, ?int $limit = null, ?string $shift = null): array
     {
@@ -183,6 +206,41 @@ class AttendanceRepository
             $data["notes"] ?? null,
             $id,
         ]);
+    }
+
+    public function createRevised(
+        int $employeeId,
+        string $attendanceDate,
+        string $shift,
+        string $clockInAt,
+        string $clockOutAt,
+        string $status,
+        string $notes
+    ): int {
+        $stmt = $this->pdo->prepare(
+            "INSERT INTO attendances (employee_id, attendance_date, shift, clock_in_at, clock_out_at, status, notes)
+             VALUES (?, ?, ?, ?, ?, ?, ?)"
+        );
+        $stmt->execute([$employeeId, $attendanceDate, $shift, $clockInAt, $clockOutAt, $status, $notes]);
+
+        return (int) $this->pdo->lastInsertId();
+    }
+
+    public function updateRevised(
+        int $id,
+        int $employeeId,
+        string $shift,
+        string $clockInAt,
+        string $clockOutAt,
+        string $status,
+        string $notes
+    ): void {
+        $stmt = $this->pdo->prepare(
+            "UPDATE attendances
+             SET shift = ?, clock_in_at = ?, clock_out_at = ?, status = ?, notes = ?
+             WHERE id = ? AND employee_id = ?"
+        );
+        $stmt->execute([$shift, $clockInAt, $clockOutAt, $status, $notes, $id, $employeeId]);
     }
 
     public function markLeave(int $employeeId, string $date, string $status, string $note): void

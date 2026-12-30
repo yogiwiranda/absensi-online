@@ -1,10 +1,11 @@
 ' =====================================================================
 ' Absensi Online — Diagram Logika Bisnis (PlantUML)
-' Selaras dengan aplikasi v1.5.0:
+' Selaras dengan aplikasi v1.8.0:
 ' alur login/RBAC, registrasi & master karyawan/divisi, absensi
-' (foto kamera + GPS + WebP), arsip foto ke Backblaze B2, kalkulasi
-' gaji & slip harian (termasuk hapus periode draft), pengajuan
-' cuti/izin/sakit & lembur, badge notifikasi dashboard, ER DB.
+' (foto kamera + GPS + WebP + shift/WFA), arsip foto ke Backblaze B2,
+' kalkulasi gaji & slip harian (termasuk hapus periode draft),
+' pengajuan cuti/izin/sakit, lembur & revisi absensi, badge notifikasi
+' dashboard, ER DB.
 ' =====================================================================
 
 @startuml Alur Login dan RBAC
@@ -322,13 +323,15 @@ endwhile (selesai)
 if (Admin menekan Finalkan pada periode draft?) then (ya)
   :Cek: ada slip, total days_present lebih dari 0,
    setiap hari berbayar di snapshot slip punya clock_in dan clock_out,
-   serta attendances terkini karyawan slip di rentang periode tidak ada
-   hadir/terlambat tanpa clock_out;
-  if (Semua jam kerja lengkap?) then (ya)
+   attendances terkini karyawan slip di rentang periode tidak ada
+   hadir/terlambat tanpa clock_out, dan snapshot draft tidak basi
+   (hari berbayar/jam masuk-pulang/status di snapshot sama dengan absensi terbaru);
+  if (Semua jam kerja lengkap dan snapshot sesuai?) then (ya)
     :Status periode = final (generate ulang dan hapus ditolak);
   else (tidak)
     :Tolak finalisasi + tampilkan daftar penghalang;
-    :Lengkapi clock out lalu generate ulang periode draft;
+    :Tombol Generate Ulang Draft (POST /payroll/generate) tersedia di halaman periode;
+    :Lengkapi clock out / selesaikan revisi absensi lalu generate ulang draft;
   endif
 else (tidak atau sudah final)
   :Status periode tetap draft, atau tetap final bila sudah final;
@@ -446,13 +449,107 @@ stop
 
 @enduml
 
+@startuml Alur Revisi Absensi
+title Alur Pengajuan Revisi Absensi
+
+start
+:Karyawan aktif yang tertaut ke akun buka menu Pengajuan > Revisi Absensi
+ (GET /attendance-revisions, permission revision.view);
+:Isi form revisi: pilih tanggal (opsional prefill), shift,
+ clock_in_at dan clock_out_at (kedua jam final wajib),
+ alasan wajib (maks 500 karakter);
+:POST /attendance-revisions (permission revision.create, CSRF);
+if (Akun tertaut ke data karyawan aktif?) then (tidak)
+  :Tolak: karyawan tidak ditemukan/nonaktif;
+  stop
+else (ya)
+endif
+:Validasi shift dikenal; normalisasi clock_in_at/clock_out_at ke Y-m-d H:i:s WIB
+ (terima Y-m-d H:i dari input datetime-local API);
+if (clock_out > clock_in, durasi <= 24 jam, clock_out <= sekarang?) then (tidak)
+  :Tampilkan error validasi;
+  stop
+else (ya)
+endif
+if (Alasan tidak kosong dan maks 500 karakter?) then (tidak)
+  :Tampilkan error validasi;
+  stop
+else (ya)
+endif
+:Hitung attendance_date dari clock_in_at + shift
+ (Shift 3 dini hari < 12:00 WIB memakai tanggal mulai shift kemarin);
+if (Tanggal masuk periode payroll final?) then (ya)
+  :Tolak: tanggal sudah masuk periode penggajian final;
+  stop
+else (tidak)
+endif
+if (Absensi tanggal itu berstatus cuti/izin/sakit?) then (ya)
+  :Tolak: absensi tidak dapat direvisi;
+  stop
+else (tidak)
+endif
+if (Masih ada revisi pending untuk karyawan dan tanggal sama?) then (ya)
+  :Tolak: masih ada pengajuan pending untuk tanggal tersebut;
+  stop
+else (tidak)
+endif
+:Simpan attendance_revisions status pending, result_seen_at NULL;
+:Badge dashboard approver bertambah (jumlah pending);
+stop
+
+:Review oleh admin/superadmin (permission revision.approve);
+:POST /attendance-revisions/{id}/approve atau /reject (catatan opsional maks 500);
+:Transaksi: lock baris revisi FOR UPDATE dan pastikan masih pending;
+if (Pengajuan milik reviewer sendiri?) then (ya)
+  :Tolak: tidak boleh memproses pengajuan sendiri;
+  stop
+else (tidak)
+endif
+if (Reject?) then (ya)
+  :Update status rejected, reviewed_by, reviewed_at, review_note,
+   reset result_seen_at = NULL;
+  :Absensi tidak diubah;
+else (Approve)
+  :Lock data karyawan; validasi ulang tanggal tidak final dan
+   absensi bukan cuti/izin/sakit;
+  :Baca absensi live (employee_id, attendance_date) bila ada;
+  :Hitung status hadir/terlambat dari clock_in_at + jadwal shift + toleransi;
+  if (Baris absensi sudah ada?) then (ya)
+    :Simpan previous_clock_in_at/previous_clock_out_at/previous_shift/previous_status
+     dari kondisi live;
+    :Update attendances: shift, clock_in_at, clock_out_at, status,
+     notes + penanda "Revisi #id" (maks 255; foto/GPS/jarak/cloud_at TIDAK disentuh);
+  else (tidak)
+    :Insert baris attendances baru (shift, clock_in_at, clock_out_at, status,
+     notes "Revisi #id"); previous_* NULL; tanpa foto/GPS;
+  endif
+  :Update revisi status approved + attendance_id + snapshot previous_*,
+   reviewed_by, reviewed_at, review_note, reset result_seen_at = NULL;
+  :Commit transaksi;
+endif
+
+:Hasil tampil di daftar pengajuan karyawan; badge hasil baru tampil di dashboard
+ sampai karyawan membuka GET /attendance-revisions (mark result_seen_at);
+note right
+  Periode payroll draft yang mencakup tanggal revisi TIDAK otomatis diregenerasi.
+  Halaman /payroll/{id} menampilkan tombol Generate Ulang Draft; finalisasi
+  ditolak bila snapshot slip draft berbeda dari absensi terbaru
+  (tanggal berbayar, jam masuk/pulang, atau status).
+  Revisi yang sudah diproses (approved/rejected) tidak menghalangi pengajuan
+  koreksi baru untuk tanggal yang sama.
+end note
+stop
+
+@enduml
+
 @startuml Alur Badge Notifikasi Dashboard
 title Alur Badge Notifikasi Dashboard & Penanda Baca
 
 start
 :Karyawan atau admin membuka dashboard GET / (permission dashboard.view);
 :HomeController menghitung tileBadges untuk tile yang diizinkan permission;
-:Tile Cuti/Izin butuh leave.view, tile Lembur butuh overtime.view;
+:Tile Cuti/Izin butuh leave.view, tile Lembur butuh overtime.view,
+ tile Revisi Absensi butuh revision.view;
 if (Punya leave.approve atau overtime.approve pada tile terkait?) then (ya)
   :badge = jumlah pengajuan status pending (semua karyawan, termasuk milik sendiri);
 else (tidak)
@@ -471,6 +568,13 @@ if (Bukan manager payroll.generate/payroll.print, punya payslip.view.own, dan em
 else (tidak)
   :badge = 0 (manager tidak mendapat badge slip);
 endif
+:Tile Revisi Absensi tampil bila punya revision.view;
+if (Punya revision.approve?) then (ya)
+  :badge = jumlah attendance_revisions status pending (semua karyawan);
+else (tidak)
+  :badge = jumlah revisi milik employee tertaut berstatus approved/rejected
+   dengan result_seen_at IS NULL;
+endif
 :Render badge hanya bila nilai lebih dari 0, nilai lebih dari 99 ditampilkan "99+";
 :Dashboard tidak pernah menandai data sebagai terbaca;
 :Mark-as-read saat membuka daftar;
@@ -484,7 +588,14 @@ if (Non-manager membuka GET /payslips?) then (ya)
   :Tandai seen_at = NOW() untuk semua slip final milik employee;
 else (tidak)
 endif
+if (Non-approver membuka GET /attendance-revisions, filter apa pun?) then (ya)
+  :Tandai result_seen_at = NOW() untuk semua revisi approved/rejected
+   milik employee tersebut;
+else (approver membuka daftar)
+  :Tidak menandai (badge approver = jumlah pending);
+endif
 :Detail slip GET /payslips/id dan PDF tidak menandai seen_at;
+:API v1 /api/v1/attendance-revisions tidak menandai result_seen_at;
 :Review cuti/lembur (approve/reject) selalu mengisi reviewed_at
  dan mereset result_seen_at = NULL;
 :Migrasi idempotent dan backfill sekali saat kolom baru ditambahkan;
@@ -634,6 +745,29 @@ entity "attendances" as attendances {
   updated_at : DATETIME
 }
 
+entity "attendance_revisions" as attendance_revisions {
+  * id : INT UNSIGNED <<PK>>
+  --
+  employee_id : INT UNSIGNED <<FK>>
+  attendance_id : INT UNSIGNED NULL <<FK>>
+  attendance_date : DATE
+  shift : VARCHAR(20)
+  clock_in_at : DATETIME
+  clock_out_at : DATETIME
+  previous_clock_in_at : DATETIME NULL
+  previous_clock_out_at : DATETIME NULL
+  previous_shift : VARCHAR(20) NULL
+  previous_status : VARCHAR(20) NULL
+  reason : VARCHAR(500)
+  status : ENUM(pending, approved, rejected)
+  reviewed_by : INT UNSIGNED NULL <<FK>>
+  reviewed_at : DATETIME NULL
+  review_note : VARCHAR(500) NULL
+  result_seen_at : DATETIME NULL
+  created_at : DATETIME
+  updated_at : DATETIME
+}
+
 entity "leave_requests" as leave_requests {
   * id : INT UNSIGNED <<PK>>
   --
@@ -711,6 +845,9 @@ permissions ||--o{ role_permissions : "dipakai (CASCADE)"
 users ||--o{ daily_wages : "membuat (created_by, SET NULL)"
 employees ||--o{ daily_wages : "upah perorangan/global (CASCADE)"
 employees ||--o{ attendances : "absen (CASCADE)"
+employees ||--o{ attendance_revisions : "mengajukan revisi (CASCADE)"
+attendances |o--o{ attendance_revisions : "direvisi (attendance_id, SET NULL)"
+users ||--o{ attendance_revisions : "review (reviewed_by, SET NULL)"
 employees ||--o{ leave_requests : "mengajukan (CASCADE)"
 users ||--o{ leave_requests : "review (reviewed_by, SET NULL)"
 employees ||--o{ overtime_requests : "mengajukan (CASCADE)"
@@ -729,6 +866,9 @@ note bottom of daily_payslips
   updated_at ON UPDATE CURRENT_TIMESTAMP.
   clock_in_cloud_at dan clock_out_cloud_at diisi waktu WIB saat arsip B2 berhasil.
   attendances.shift: non_shift (default), shift_1, shift_2, shift_3, wfa.
+  attendance_revisions: tanpa UNIQUE tanggal (hanya indeks employee_id+attendance_date,
+  status, attendance_id); pending ganda dicegah di service. FK employee CASCADE,
+  attendance SET NULL (baris absensi tetap ada), reviewer SET NULL.
   Setting app_settings: work_start_time (default 08:00), work_end_time (default 17:00)
   untuk Non Shift/WFA; late_tolerance_min default 15.
 end note

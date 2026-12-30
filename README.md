@@ -1,6 +1,6 @@
 # Absensi Online
 
-Aplikasi absensi karyawan berbasis web dengan **UI mobile view** untuk clock in / clock out yang terverifikasi **foto kamera** dan **GPS**, lengkap dengan pengelolaan data karyawan, upah harian, kalkulasi & slip gaji harian, serta pengajuan cuti/izin/sakit dan lembur.
+Aplikasi absensi karyawan berbasis web dengan **UI mobile view** untuk clock in / clock out yang terverifikasi **foto kamera** dan **GPS**, lengkap dengan pengelolaan data karyawan, upah harian, kalkulasi & slip gaji harian, serta pengajuan cuti/izin/sakit, lembur, dan revisi absensi.
 
 > Namespace PHP: `Programmerkeren\AbsensiOnline\` · PHP 8.3+ · DIY MVC (tanpa framework) · Tailwind CSS + vanilla JS
 
@@ -44,6 +44,7 @@ Absensi Online dirancang untuk karyawan yang bekerja di lapangan maupun kantor. 
 - **Arsip cloud opsional**: foto lebih tua dari masa arsip (default 90 hari) dapat diunggah otomatis ke Backblaze B2 (bucket private, kredensial di `.env`), lalu file lokal dihapus setelah upload terverifikasi. Foto arsip tetap bisa dibuka lewat route terproteksi (`/attendances/{id}/photo/{in|out}`) yang mengarah ke URL unduh B2 bertoken singkat.
 - Status otomatis: `hadir` atau `terlambat` berdasarkan jam mulai shift + toleransi (Non Shift/WFA memakai pengaturan jam masuk, Shift 1–3 memakai jadwal tetap).
 - Riwayat absensi: admin melihat semua, karyawan melihat riwayat sendiri; tersedia filter shift dan badge shift.
+- **Revisi absensi**: karyawan dapat mengajukan koreksi jam masuk/pulang (mis. lupa clock in atau clock out) dengan memilih shift, mengisi kedua jam final dan alasan (wajib, maks. 500 karakter). Satu pengajuan `pending` per tanggal; revisi ditolak untuk tanggal berstatus cuti/izin/sakit atau yang sudah tercakup periode payroll `final`. Bila disetujui admin/superadmin (tidak boleh menyetujui pengajuan sendiri), jam absensi dan status `hadir`/`terlambat` dihitung ulang server tanpa menghapus foto/GPS yang ada; tanggal yang belum punya absensi dibuatkan baris baru (tanpa foto/GPS). Revisi pada periode payroll `draft` memerlukan **Generate Ulang Draft** sebelum finalisasi. Tersedia di web, menu **Pengajuan → Revisi Absensi**, dan REST API v1.
 
 ### 3. Data Master & Akun
 - **Divisi**: CRUD master divisi (aktif/nonaktif). Divisi nonaktif tidak dapat dipilih untuk penugasan baru, tetapi karyawan yang sudah berada di divisi tersebut tetap dapat disimpan. Divisi yang masih dipakai karyawan tidak dapat dihapus.
@@ -63,13 +64,14 @@ Absensi Online dirancang untuk karyawan yang bekerja di lapangan maupun kantor. 
   - Lembur = menit lembur **approved** × tarif lembur per jam.
   - Gaji bersih = gaji pokok + lembur − potongan.
   - Data disimpan sebagai **snapshot** (tidak berubah walau master diubah).
-- **Finalisasi periode** hanya dapat dilakukan jika sudah ada slip dengan minimal satu hari kerja berbayar (hadir/terlambat) dan seluruh absensi berbayar pada periode sudah lengkap **clock in & clock out**. Bila clock out dilengkapi setelah generate, generate ulang periode draft terlebih dahulu.
+- **Finalisasi periode** hanya dapat dilakukan jika sudah ada slip dengan minimal satu hari kerja berbayar (hadir/terlambat), seluruh absensi berbayar pada periode sudah lengkap **clock in & clock out**, dan snapshot slip `draft` masih sesuai dengan data absensi terbaru (tanggal, jam masuk/pulang, status). Bila absensi dilengkapi atau direvisi setelah generate, gunakan tombol **Generate Ulang Draft** di halaman periode lalu finalkan.
 - **Print slip gaji** per karyawan per periode (PDF via Dompdf), bisa cetak semua atau per karyawan.
 - **Karyawan harian hanya dapat melihat & mencetak slip gajinya sendiri dari periode berstatus final**; slip periode draft dan akses slip karyawan lain ditolak (403). Admin/pengelola payroll (`payroll.generate`/`payroll.print`) tetap dapat melihat semua status.
 
 ### 5. Pengajuan (Fitur Lanjutan)
 - **Cuti / Ijin / Sakit**: pengajuan dengan rentang tanggal, alasan, dan lampiran opsional. Alur `pending → approved/rejected` oleh admin/superadmin. Bila disetujui, tanggal terlibat ditandai pada absensi (hanya tanggal yang belum ada clock in). Pengajuan sendiri tidak dapat disetujui sendiri.
 - **Lembur**: pengajuan tanggal, jam mulai/selesai, durasi dihitung server, uraian pekerjaan. Alur `pending → approved/rejected`. Hanya lembur yang disetujui yang masuk perhitungan gaji.
+- **Revisi Absensi**: pengajuan koreksi jam masuk/pulang untuk tanggal absensi tertentu (shift, `clock_in_at`, `clock_out_at`, alasan). Alur `pending → approved/rejected` oleh admin/superadmin; pengajuan sendiri tidak dapat diproses sendiri. Persetujuan memperbarui/membuat baris absensi dan menghitung ulang status; penolakan tidak mengubah absensi. Badge dashboard menandai pending untuk approver dan hasil baru (belum dilihat) untuk karyawan.
 
 ### 6. RBAC (Role-Based Access Control)
 Tiga peran tersedia: **superadmin**, **admin**, **user**. Hak akses diatur per permission key dan dapat dikelola di halaman Hak Akses (superadmin).
@@ -91,13 +93,13 @@ Tiga peran tersedia: **superadmin**, **admin**, **user**. Hak akses diatur per p
 | Karyawan & Divisi | `employee.view`, `employee.manage` | ✅ | ✅ | — |
 | Upah | `wage.manage` | ✅ | ✅ | — |
 | Gaji | `payroll.view`, `payroll.generate`, `payroll.print` | ✅ | ✅ | lihat slip sendiri |
-| Pengajuan | `leave.view`, `leave.create`, `leave.approve`, `overtime.view`, `overtime.create`, `overtime.approve` | ✅ | ✅ | view + create |
+| Pengajuan | `leave.view`, `leave.create`, `leave.approve`, `overtime.view`, `overtime.create`, `overtime.approve`, `revision.view`, `revision.create`, `revision.approve` | ✅ | ✅ | view + create |
 | Laporan | `report.view`, `report.export` | ✅ | ✅ | — |
 | Pengaturan | `user.manage`, `permissions.manage`, `api_client.manage`, `backup.manage` | ✅ | semua kecuali `permissions.manage` | — |
 
 - **superadmin**: seluruh hak akses (`*`).
 - **admin**: seluruh hak akses kecuali kelola hak akses (`permissions.manage`).
-- **user**: dashboard, absensi (clock in/out + lihat milik sendiri), pengajuan cuti/lembur (buat + lihat milik sendiri), dan slip gaji milik sendiri yang periodenya sudah **final**.
+- **user**: dashboard, absensi (clock in/out + lihat milik sendiri), pengajuan cuti/lembur/revisi absensi (buat + lihat milik sendiri), dan slip gaji milik sendiri yang periodenya sudah **final**.
 
 ## Teknologi
 
@@ -183,6 +185,7 @@ composer test
 12. **Akses slip**: role `user` yang tertaut ke data karyawan hanya bisa melihat slip miliknya sendiri dan hanya bila periode penggajian sudah berstatus `final` (draft → 403); admin/pengelola payroll tetap melihat semua status.
 13. **Dokumentasi API**: tautan API Docs hanya untuk superadmin; URL `/docs/` tetap dapat diakses langsung.
 14. **Foto WebP & arsip B2**: foto absensi baru disimpan sebagai WebP (maks 1280 px); bila arsip B2 aktif, foto lebih tua dari masa arsip diunggah ke B2, ditandai `clock_in_cloud_at`/`clock_out_cloud_at`, lalu file lokal dihapus hanya setelah upload terverifikasi. File lokal yang gagal diunggah tetap utuh. Akses foto wajib login (pemilik atau pengelola absensi).
+15. **Revisi absensi**: karyawan hanya mengajukan untuk dirinya sendiri; shift dikenal, kedua jam final wajib (keluar > masuk, durasi maks. 24 jam, tidak di masa depan), alasan wajib maks. 500 karakter. Tanggal hasil revisi mengikuti aturan tanggal mulai shift (Shift 3 dini hari memakai tanggal kemarin). Hanya satu pengajuan `pending` per tanggal; ditolak bila tanggal masuk periode payroll `final` atau absensi berstatus cuti/izin/sakit. Approve bersifat all-or-nothing dan menghitung ulang status dari jam masuk + toleransi tanpa menghapus foto/GPS; penolakan tidak mengubah absensi. Revisi pada periode `draft` tidak otomatis memperbarui slip - lakukan Generate Ulang Draft sebelum finalisasi.
 
 Lihat diagram lengkap di `docs/logika-bisnis.puml`.
 

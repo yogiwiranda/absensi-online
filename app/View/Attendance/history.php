@@ -2,6 +2,10 @@
 
 declare(strict_types=1);
 ?>
+<?php if (!empty($canCreateRevision)): ?>
+    <a class="btn btn-secondary btn-block" href="/attendance-revisions/create"><?= absIcon("edit", "h-4 w-4") ?> Ajukan Revisi Absensi</a>
+<?php endif; ?>
+
 <form method="get" action="/attendances" class="card space-y-3">
     <?php if (!empty($isAdminView)): ?>
         <div>
@@ -77,6 +81,11 @@ declare(strict_types=1);
                 <?php endif; ?>
                 <?php if ($record->notes !== null && $record->notes !== ""): ?>
                     <p class="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600"><?= e($record->notes) ?></p>
+                <?php endif; ?>
+                <?php if (!empty($canCreateRevision) && !empty($ownEmployeeId) && (int) $record->employeeId === (int) $ownEmployeeId): ?>
+                    <div class="mt-2 flex justify-end">
+                        <a class="chip" href="/attendance-revisions/create?date=<?= e($record->attendanceDate) ?>"><?= absIcon("edit", "h-3 w-3") ?> Ajukan Revisi</a>
+                    </div>
                 <?php endif; ?>
             </article>
         <?php endforeach; ?>

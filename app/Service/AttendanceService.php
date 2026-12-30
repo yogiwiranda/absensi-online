@@ -206,6 +206,29 @@ class AttendanceService
         return $options[$shift];
     }
 
+    public function isValidShiftKey(string $shift): bool
+    {
+        return array_key_exists($shift, $this->shiftOptions());
+    }
+
+    public function resolveAttendanceDateFor(string $dateTime, string $shift): string
+    {
+        if (!$this->isValidShiftKey($shift)) {
+            throw new ValidationException("Shift tidak valid");
+        }
+
+        return $this->resolveAttendanceDate($dateTime, $shift);
+    }
+
+    public function statusForClockIn(string $attendanceDate, string $clockInAt, string $shift): string
+    {
+        if (!$this->isValidShiftKey($shift)) {
+            throw new ValidationException("Shift tidak valid");
+        }
+
+        return $this->isLateForShift($attendanceDate, $clockInAt, $shift) ? "terlambat" : "hadir";
+    }
+
     public function today(int $employeeId, ?string $date = null): ?Attendance
     {
         return $this->repository->findByEmployeeDate($employeeId, $date ?? $this->todayWib());
