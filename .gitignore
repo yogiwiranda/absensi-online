@@ -11,3 +11,4 @@
 /app/Logs/*
 !/app/Logs/.gitkeep
 .github
+FIX-ISOLASI-DB-TEST.md
